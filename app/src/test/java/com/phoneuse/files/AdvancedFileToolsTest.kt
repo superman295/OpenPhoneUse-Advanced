@@ -1,0 +1,85 @@
+package com.phoneuse.files
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class AdvancedFileToolsTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun readWriteEditMultiEditAndRestoreBackup() {
+        val root = temp.newFolder("workspace")
+        val tools = AdvancedFileTools(root)
+
+        val w = tools.writeFile("src/App.kt", "package demo\nclass App {\n    fun hello() = \"hi\"\n}\n", createBackup = false)
+        assertTrue(w.contains("wrote src/App.kt"))
+
+        val read = tools.readFile("src/App.kt", startLine = 1, maxLines = 10)
+        assertTrue(read.contains("1\tpackage demo"))
+        assertTrue(read.contains("3\t    fun hello() = \"hi\""))
+
+        val edit = tools.editFile("src/App.kt", "\"hi\"", "\"hello\"")
+        assertTrue(edit.contains("replaced 1"))
+        assertTrue(File(root, "src/App.kt").readText().contains("\"hello\""))
+
+        val backups = tools.listBackups()
+        assertEquals(1, backups.size)
+        val restored = tools.restoreBackup(backups.first().id)
+        assertTrue(restored.contains("restored 1"))
+        assertTrue(File(root, "src/App.kt").readText().contains("\"hi\""))
+
+        tools.writeFile("src/Other.kt", "val x = 1\n", createBackup = false)
+        val multi = tools.multiEdit(
+            listOf(
+                FileEditOp("src/App.kt", "\"hi\"", "\"world\""),
+                FileEditOp("src/Other.kt", "val x = 1", "val x = 2"),
+            ),
+        )
+        assertTrue(multi.contains("applied 2 edit(s)"))
+        assertTrue(File(root, "src/Other.kt").readText().contains("val x = 2"))
+    }
+
+    @Test
+    fun grepSymbolsDiffPatchZipAnalyzeAndValidateSyntax() {
+        val root = temp.newFolder("bedrock_proj")
+        val tools = AdvancedFileTools(root)
+
+        val manifest = """{"format_version":2,"header":{"name":"Vesper","uuid":"00000000-0000-0000-0000-000000000001","version":[1,0,0]},"modules":[{"type":"script","uuid":"00000000-0000-0000-0000-000000000002","version":[1,0,0]}]}"""
+        tools.writeFile("BP/manifest.json", manifest, createBackup = false)
+        tools.writeFile("BP/scripts/main.js", "export function onTick() {\n  return 42;\n}\n", createBackup = false)
+
+        assertTrue(tools.validateSyntax("BP/manifest.json").startsWith("OK"))
+        assertTrue(tools.validateSyntax("BP/scripts/main.js").startsWith("OK"))
+
+        val grep = tools.grepContent("onTick", fileGlob = "*.js")
+        assertTrue(grep.contains("BP/scripts/main.js:1:"))
+
+        val syms = tools.findSymbols(query = "onTick")
+        assertTrue(syms.contains("onTick"))
+
+        val patch = """
+            @@ -1,3 +1,3 @@
+             export function onTick() {
+            -  return 42;
+            +  return 99;
+             }
+        """.trimIndent()
+        val patched = tools.applyPatch("BP/scripts/main.js", patch)
+        assertTrue(patched.contains("patched BP/scripts/main.js"))
+        assertTrue(File(root, "BP/scripts/main.js").readText().contains("return 99;"))
+
+        val zipMsg = tools.zipFiles(listOf("BP"), "dist/vesper.mcaddon")
+        assertTrue(zipMsg.contains("dist/vesper.mcaddon"))
+        val unzipMsg = tools.unzipFile("dist/vesper.mcaddon", "extracted")
+        assertTrue(unzipMsg.contains("extracted 2 file(s)"))
+
+        val analysis = tools.analyzeProject("BP")
+        assertTrue(analysis.isMinecraftBedrockAddon)
+        assertTrue(analysis.buildSystems.contains("Minecraft Bedrock Add-on"))
+        assertEquals(1, analysis.languages["JavaScript"])
+    }
+}

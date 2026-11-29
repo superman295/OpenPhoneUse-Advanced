@@ -45,6 +45,11 @@
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
+    <!-- Termux RUN_COMMAND integration (no root required). -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- Persistent autonomous background execution. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <queries>
         <intent>
@@ -59,6 +64,8 @@
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />
         <package android:name="com.google.android.apps.maps" />
+        <!-- Termux direct integration. -->
+        <package android:name="com.termux" />
     </queries>
 
     <application
@@ -172,6 +179,10 @@
         <!-- Notification buttons: Stop, Approve / Deny, Follow up, Copy (notify/Notifier). -->
         <receiver
             android:name=".notify.NotifyActionReceiver"
+            android:exported="false" />
+        <!-- Termux RUN_COMMAND PendingIntent callback receiver. -->
+        <receiver
+            android:name=".termux.TermuxResultReceiver"
             android:exported="false" />
         <!-- "알아서 챙기기": the 15-minute check and a nudge swiped away or put off. -->
         <receiver
