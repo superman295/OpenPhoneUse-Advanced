@@ -39,3 +39,14 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Validação local final destes incrementos: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram.
 - Limitações documentadas: memória semântica, SSH/workers, plugins, IA offline, custo em dólar, IDE profissional e delegação visual do especialista Android ainda não estão implementados.
 - Incremento adicional: agentes ganharam orçamento opcional em dólar com taxas de entrada/saída configuráveis pelo usuário; quando ambas as taxas são configuradas, a execução delegada calcula custo estimado e interrompe ao passar do orçamento. Compile e `SpecialistAgentExecutorTest` passaram.
+
+## Continuação 2.0 — SSH e worker remoto inicial (29 nov 2026)
+
+- Adicionados perfis persistentes de servidores SSH (`RemoteServerStore`) sem armazenar senhas nem chaves privadas. Autenticação: chave OpenSSH já configurada no Termux ou ssh-agent.
+- Adicionada aba **Remote SSH** no hub para criar/editar/remover perfis, escanear host key, confiar explicitamente na chave e testar conectividade. A confiança usa `known_hosts` do OpenSSH no Termux.
+- Adicionado módulo real `ssh_*` ao agente principal e ao perfil executor: listar/salvar/remover servidores, scan/trust/test, execução remota com stdout/stderr/exit code e confirmação para comandos modificadores/destrutivos/instalação.
+- Adicionado worker remoto mínimo persistente: script Python instalado em `~/.opua-worker`, fila por arquivos, `nohup`, submissão de jobs shell e leitura de resultados JSON. O worker não abre socket/rede.
+- Testes unitários novos passaram (`RemoteServerStoreTest`, `RemoteSshSupportTest`), cobrindo persistência, ausência de chaves no arquivo, validação de host/usuário, escaping de shell e protocolo do worker.
+- Limitações reais: ainda não validado contra servidor SSH físico; a chave só é gravada quando o fingerprint SHA256 informado confere com uma nova varredura atômica; workers ainda não são distribuídos/coordenados; cancelamento individual de job em execução e recuperação avançada não existem.
+- Validação local do incremento SSH: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram.
+

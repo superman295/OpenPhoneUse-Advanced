@@ -38,7 +38,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 |---|---|
 | Auditoria/correção integral da 1.0.0 | **Em progresso** nesta branch; primeiras correções críticas aplicadas |
 | Modos operacionais de raciocínio e orquestração avançada | **Não implementado** |
-| Computadores remotos, SSH e workers distribuídos | **Não implementado** |
+| Computadores remotos, SSH e workers distribuídos | **Parcial**; perfis SSH persistentes, execução remota via OpenSSH/Termux e worker Python de fila por arquivos estão implementados nesta branch. Exige chave SSH configurada, fingerprint SHA256 verificado e validação real contra servidor físico/remoto; não há ainda painel distribuído, múltiplos workers coordenados ou recuperação avançada |
 | Shizuku/ADB/logcat/OCR avançado | **Não implementado** |
 | IDE profissional completo | **Não implementado** |
 | Sistema de plugins/extensões | **Não implementado** |
@@ -64,7 +64,8 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Validação desta branch
 
-- `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status.
+- `RemoteServerStoreTest` e `RemoteSshSupportTest`: aprovados; cobrem persistência de perfis sem chaves/senhas, validação contra injeção em host/usuário, quoting shell, construção SSH BatchMode/StrictHostKeyChecking e protocolo do worker.
+- `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status; será reexecutado integralmente antes do próximo PR/APK.
 - `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.
 - `:app:assembleDebug`: aprovado após os incrementos multiagente/i18n/status.
 - Testes completos da `main` antes das correções: aprovados.
@@ -76,4 +77,4 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 2. Implementar delegação visual real do `android_specialist` ou manter explicitamente bloqueada até haver arquitetura segura.
 3. Implementar estimativa real de custo por provedor/modelo para enforcement de `maxCostUsd`.
 4. Expandir PT-BR para mensagens dinâmicas restantes e interface original.
-5. Implementar SSH/workers remotos e plugins somente após validação dos incrementos atuais.
+5. Validar SSH/worker contra um servidor real com chave no Galaxy A54/Termux; depois implementar plugins, Shizuku/ADB avançado e workers distribuídos coordenados.

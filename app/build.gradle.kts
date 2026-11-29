@@ -15,8 +15,8 @@ android {
         applicationId = "com.phoneuse.advanced"
         minSdk = 30
         targetSdk = 36
-        versionCode = 101
-        versionName = "2.0.0-alpha1"
+        versionCode = 102
+        versionName = "2.0.0-alpha2"
     }
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's

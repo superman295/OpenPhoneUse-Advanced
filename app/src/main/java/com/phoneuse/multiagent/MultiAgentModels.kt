@@ -102,7 +102,7 @@ data class MultiAgentSettings(
                 role = AgentRole.EXECUTOR,
                 name = "Executor",
                 instructions = "Execute Termux commands, manage background processes, invoke MCP servers, and operate GitHub workflows safely.",
-                allowedTools = listOf("termux_", "mcp__", "github_", "zip_", "unzip_", "bg_"),
+                allowedTools = listOf("termux_", "ssh_", "mcp__", "github_", "zip_", "unzip_", "bg_"),
             ),
             AgentProfile(
                 id = "android_specialist",

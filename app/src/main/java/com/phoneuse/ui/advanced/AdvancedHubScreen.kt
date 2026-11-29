@@ -51,6 +51,9 @@ import com.phoneuse.github.GitHubClient
 import com.phoneuse.github.GitHubRepoInfo
 import com.phoneuse.memory.MemoryScope
 import com.phoneuse.service.PhoneUseAccessibilityService
+import com.phoneuse.remote.RemoteServerProfile
+import com.phoneuse.remote.RemoteServerStore
+import com.phoneuse.remote.RemoteSshSupport
 import com.phoneuse.termux.TermuxCommandRequest
 import com.phoneuse.termux.TermuxStatus
 import kotlinx.coroutines.launch
@@ -60,6 +63,7 @@ private enum class HubTab(val en: String, val pt: String) {
     STATUS("Status", "Status"),
     PROJECTS("Projects", "Projetos"),
     TERMUX("Termux", "Termux"),
+    REMOTE("Remote SSH", "SSH remoto"),
     BACKGROUND("Background", "Segundo plano"),
     AGENTS("Agents", "Agentes"),
     GITHUB("GitHub", "GitHub"),
@@ -125,6 +129,7 @@ fun AdvancedHubScreen(
                 HubTab.STATUS -> StatusTab()
                 HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
                 HubTab.TERMUX -> TermuxTab()
+                HubTab.REMOTE -> RemoteSshTab()
                 HubTab.BACKGROUND -> BackgroundTab()
                 HubTab.AGENTS -> AgentsTab()
                 HubTab.GITHUB -> GitHubTab()
@@ -740,6 +745,106 @@ private fun SecurityTab() {
                 Text("[${ev.category}] ${ev.action} (${if (ev.allowed) "OK" else hubTr("BLOCKED", "BLOQUEADO")})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Text(ev.detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteSshTab() {
+    val scope = rememberCoroutineScope()
+    val servers by AppGraph.remoteServers.servers.collectAsState()
+    var editingId by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("22") }
+    var username by remember { mutableStateOf("") }
+    var keyPath by remember { mutableStateOf("") }
+    var workDir by remember { mutableStateOf("") }
+    var fingerprint by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { AppGraph.remoteServers.load() }
+
+    fun runSshCommand(command: String, timeoutSec: Int = 30) {
+        busy = true
+        scope.launch {
+            status = AppGraph.termuxBridge.execute(
+                TermuxCommandRequest(command = command, timeoutMs = timeoutSec * 1000L),
+            ).formatForAgent(8_000)
+            busy = false
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Remote computers over SSH", "Computadores remotos via SSH"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Uses OpenSSH inside Termux with BatchMode and strict host-key checking. Passwords are not supported or stored; use a private key in Termux or ssh-agent.", "Usa OpenSSH no Termux com BatchMode e verificação estrita de host. Senhas não são suportadas nem armazenadas; use chave privada no Termux ou ssh-agent."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Server name", "Nome do servidor")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host/IP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(hubTr("Username", "Usuário")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = keyPath, onValueChange = { keyPath = it }, label = { Text(hubTr("Private key path in Termux (optional)", "Caminho da chave privada no Termux (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = workDir, onValueChange = { workDir = it }, label = { Text(hubTr("Default remote directory (optional)", "Diretório remoto padrão (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = fingerprint, onValueChange = { fingerprint = it }, label = { Text(hubTr("Verified SHA256 host fingerprint", "Fingerprint SHA256 do host verificado")) }, supportingText = { Text(hubTr("Copy one SHA256:… line after scanning and verifying it out-of-band", "Copie uma linha SHA256:… após escanear e verificar fora da banda")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !busy && name.isNotBlank() && host.isNotBlank() && username.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    val candidate = RemoteServerProfile(
+                                        id = editingId.ifBlank { java.util.UUID.randomUUID().toString().take(8) },
+                                        name = name.trim(), host = host.trim(), port = port.toIntOrNull() ?: 22,
+                                        username = username.trim(), keyPath = keyPath.trim(), defaultWorkingDir = workDir.trim(),
+                                    )
+                                    runCatching {
+                                        RemoteServerStore.validate(candidate)
+                                        AppGraph.remoteServers.save(candidate)
+                                        AppGraph.audit.record("SSH", "save_server_ui", "${candidate.id} ${candidate.username}@${candidate.host}:${candidate.port}")
+                                    }.onSuccess {
+                                        status = hubTr("SSH server saved. Scan, verify and trust the host key, then test.", "Servidor SSH salvo. Escaneie, verifique e confie na chave do host, depois teste.")
+                                        editingId = ""
+                                    }.onFailure { status = "ERROR: ${it.message}" }
+                                }
+                            },
+                        ) { Text(hubTr("Save server", "Salvar servidor")) }
+                        TextButton(onClick = {
+                            editingId = ""; name = ""; host = ""; port = "22"; username = ""; keyPath = ""; workDir = ""; fingerprint = ""
+                        }) { Text(hubTr("Clear", "Limpar")) }
+                    }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+        items(servers, key = { it.id }) { server ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(server.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("${server.username}@${server.host}:${server.port}", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Key: ${server.keyPath.ifBlank { "default/agent" }} | Dir: ${server.defaultWorkingDir.ifBlank { "-" }}", "Chave: ${server.keyPath.ifBlank { "padrão/agente" }} | Diretório: ${server.defaultWorkingDir.ifBlank { "-" }}"), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = {
+                            editingId = server.id; name = server.name; host = server.host; port = server.port.toString(); username = server.username; keyPath = server.keyPath; workDir = server.defaultWorkingDir
+                        }) { Text(hubTr("Edit", "Editar")) }
+                        OutlinedButton(enabled = !busy, onClick = { runSshCommand(RemoteSshSupport.scanHostCommand(server.host, server.port), 20) }) { Text(hubTr("Scan key", "Escanear chave")) }
+                        OutlinedButton(enabled = !busy && fingerprint.startsWith("SHA256:"), onClick = { runSshCommand(RemoteSshSupport.trustHostCommand(server.host, server.port, fingerprint.trim()), 20) }) { Text(hubTr("Trust key", "Confiar chave")) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = { runSshCommand(RemoteSshSupport.sshCommand(server, "echo ssh_ok && hostname && whoami"), 25) }) { Text(hubTr("Test SSH", "Testar SSH")) }
+                        OutlinedButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                AppGraph.remoteServers.delete(server.id)
+                                AppGraph.audit.record("SSH", "delete_server_ui", server.id)
+                            }
+                        }) { Text(hubTr("Delete", "Excluir")) }
+                    }
+                }
             }
         }
     }

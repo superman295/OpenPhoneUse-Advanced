@@ -174,7 +174,16 @@ class MultiAgentCoordinator(
         if (!loaded) {
             if (storeFile.isFile) {
                 runCatching {
-                    _settings.value = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
+                    val loadedSettings = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
+                    _settings.value = loadedSettings.copy(
+                        profiles = loadedSettings.profiles.map { profile ->
+                            if (profile.id == "executor" && "termux_" in profile.allowedTools && "ssh_" !in profile.allowedTools) {
+                                profile.copy(allowedTools = profile.allowedTools + "ssh_")
+                            } else {
+                                profile
+                            }
+                        },
+                    )
                 }
             }
             loaded = true
