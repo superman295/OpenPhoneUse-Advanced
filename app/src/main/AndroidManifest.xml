@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Asked for only when get_location is first used. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -45,6 +47,8 @@
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
+    <!-- Direct command execution in Termux, requested by Android only when Termux is installed and the user approves it. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <queries>
         <intent>
@@ -59,6 +63,7 @@
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.termux" />
     </queries>
 
     <application
@@ -80,6 +85,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps active non-visual agent work eligible while the app is minimized. Visual control still requires the accessibility service and an usable screen. -->
+        <service
+            android:name=".background.AgentForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".service.PhoneUseAccessibilityService"
@@ -137,6 +148,10 @@
         <!-- Settings "오늘 요약 받기": the daily summary alarm. -->
         <receiver
             android:name=".app.DailySummaryReceiver"
+            android:exported="false" />
+        <!-- Termux RUN_COMMAND sends stdout/stderr/exit status back to this explicit, non-exported receiver. -->
+        <receiver
+            android:name=".termux.TermuxResultReceiver"
             android:exported="false" />
 
         <!-- Notification history for the digest; runs only once the user grants notification access. -->

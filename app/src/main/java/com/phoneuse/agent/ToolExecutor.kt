@@ -4,6 +4,7 @@ import com.phoneuse.i18n.tr
 import com.phoneuse.cards.CardSpec
 import com.phoneuse.chat.ForgottenMemory
 import com.phoneuse.chat.MemoryRef
+import com.phoneuse.files.AdvancedFileTools
 import com.phoneuse.files.FileTools
 import com.phoneuse.model.InputItem
 import com.phoneuse.model.ToolSpec
@@ -61,6 +62,7 @@ class ToolExecutor(
     private val device: DeviceController,
     private val gate: UserGate,
     files: FileTools? = null,
+    advancedFiles: AdvancedFileTools? = null,
     private val trustUserAuthorized: Boolean = true,
     memory: MemoryAccess? = null,
     phone: PhoneAccess? = null,
@@ -220,7 +222,7 @@ class ToolExecutor(
     /** This run's tool modules, from [ToolRegistry] unless a test passes its own list. */
     private val modules: List<ToolModule> = registry(
         ToolDeps(
-            device, gate, confirming, files, memory, phone, messaging, routines, connectors,
+            device, gate, confirming, files, advancedFiles, memory, phone, messaging, routines, connectors,
             runTainted = { runThirdParty }, historyTainted = historyTainted, screen = ScreenModule(), context = appContext,
             userFixedSend = ::userFixedSend, userAskedDelete = ::userAskedDelete,
             userAskedCall = ::userAskedCall, userAskedAlarm = ::userAskedAlarm, userAskedTimer = ::userAskedTimer,

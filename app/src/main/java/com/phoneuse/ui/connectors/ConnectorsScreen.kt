@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoneuse.connectors.Connectors
+import com.phoneuse.github.GitHubClient
 import com.phoneuse.connectors.GoogleOAuth
 import com.phoneuse.mcp.McpException
 import com.phoneuse.mcp.McpPreset
@@ -141,7 +142,6 @@ fun ConnectorsScreen(connectors: Connectors, resumeTick: Int, onBack: () -> Unit
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sources by remember { mutableStateOf(phoneSources(context)) }
-    LaunchedEffect(resumeTick) { sources = phoneSources(context) }
     LaunchedEffect(Unit) {
         try {
             connectors.store.load()
@@ -158,8 +158,15 @@ fun ConnectorsScreen(connectors: Connectors, resumeTick: Int, onBack: () -> Unit
     var busy by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var googleDialog by remember { mutableStateOf(false) }
+    var githubDialog by remember { mutableStateOf(false) }
+    val github = remember { GitHubClient(context.applicationContext) }
+    var githubConnected by remember { mutableStateOf(false) }
     var serverDialog by remember { mutableStateOf<String?>(null) }
     var url by remember { mutableStateOf("") }
+    LaunchedEffect(resumeTick) {
+        sources = phoneSources(context)
+        githubConnected = github.hasToken()
+    }
 
     fun describe(e: Exception): String = when {
         e is McpException && e.status == 401 -> tr("Sign-in needed", "로그인 필요")
@@ -269,6 +276,13 @@ fun ConnectorsScreen(connectors: Connectors, resumeTick: Int, onBack: () -> Unit
                     primary = google?.connected != true,
                     first = true,
                 ) { googleDialog = true }
+                AccountRow(
+                    letter = "H",
+                    title = "GitHub",
+                    sub = if (githubConnected) tr("Token configured · repositories, files, PRs and Actions", "토큰 설정됨 · 저장소, 파일, PR, Actions") else tr("Repositories, files, pull requests and Actions", "저장소, 파일, pull request, Actions"),
+                    button = if (githubConnected) tr("Manage", "관리") else tr("Connect", "연결"),
+                    primary = !githubConnected,
+                ) { githubDialog = true }
                 for (preset in McpPreset.entries) {
                     val server = servers.firstOrNull { it.preset == preset.key }
                     val presetUrl = preset.url
@@ -315,7 +329,7 @@ fun ConnectorsScreen(connectors: Connectors, resumeTick: Int, onBack: () -> Unit
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Field(url, { url = it.trim() }, tr("MCP server address https://…", "MCP 서버 주소 https://…"), tr("MCP server address", "MCP 서버 주소"), Modifier.weight(1f), keyboard = KeyboardType.Uri)
+                Field(url, { url = it.trim() }, tr("MCP server address https://… or http://localhost:…", "MCP 서버 주소 https://… 또는 http://localhost:…"), tr("MCP server address", "MCP 서버 주소"), Modifier.weight(1f), keyboard = KeyboardType.Uri)
                 PuButton(
                     tr("Add", "추가"),
                     { act("add") { add(url, null).also { url = "" } } },
@@ -361,6 +375,27 @@ fun ConnectorsScreen(connectors: Connectors, resumeTick: Int, onBack: () -> Unit
                 googleDialog = false
             },
             onDismiss = { googleDialog = false },
+        )
+    }
+    if (githubDialog) {
+        GitHubDialog(
+            connected = githubConnected,
+            busy = busy == "github",
+            onSave = { token ->
+                act("github") {
+                    github.saveToken(token)
+                    githubConnected = github.hasToken()
+                    githubDialog = false
+                }
+            },
+            onRemove = {
+                act("github") {
+                    github.saveToken(null)
+                    githubConnected = false
+                    githubDialog = false
+                }
+            },
+            onDismiss = { githubDialog = false },
         )
     }
     serverDialog?.let { id ->
@@ -527,6 +562,52 @@ private fun Field(
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
         )
     }
+}
+
+@Composable
+private fun GitHubDialog(
+    connected: Boolean,
+    busy: Boolean,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = pu
+    var token by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        shape = RoundedCornerShape(22.dp),
+        title = { Text(tr("Connect GitHub", "GitHub 연결"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (connected) tr("A token is configured. It stays encrypted on this device and is never sent to the AI model.", "토큰이 설정되어 있어요. 이 기기에 암호화되어 저장되고 AI 모델에는 보내지 않아요.")
+                    else tr("Paste a GitHub personal access token. It stays encrypted on this device and is never sent to the AI model.", "GitHub personal access token을 붙여 넣으세요. 이 기기에 암호화되어 저장되고 AI 모델에는 보내지 않아요."),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = c.textSub,
+                )
+                Text(
+                    tr("Minimum scopes: repo for private repositories, workflow for Actions. Use a fine-grained token limited to the needed repositories when possible.", "최소 권한: 비공개 저장소는 repo, Actions는 workflow. 가능하면 필요한 저장소만 허용한 fine-grained token을 쓰세요."),
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(c.sunken).padding(horizontal = 10.dp, vertical = 8.dp),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = c.text2,
+                )
+                Field(token, { token = it.trim() }, tr("GitHub personal access token", "GitHub personal access token"), tr("GitHub token", "GitHub 토큰"), secret = true)
+                PuButton(
+                    if (connected) tr("Replace token", "토큰 바꾸기") else tr("Save token", "토큰 저장"),
+                    { onSave(token) },
+                    Modifier.fillMaxWidth(),
+                    enabled = token.length >= 20 && !busy,
+                    loading = busy,
+                )
+                if (connected) PuButton(tr("Remove token", "토큰 삭제"), onRemove, Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINE, enabled = !busy)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close", "닫기"), color = c.text, fontSize = 15.sp) } },
+    )
 }
 
 @Composable

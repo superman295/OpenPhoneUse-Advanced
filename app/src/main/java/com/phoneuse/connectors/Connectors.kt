@@ -53,7 +53,7 @@ class Connectors(
     /** Adds a server (by URL, optionally a pasted bearer token) and checks it answers; returns its tool count. */
     suspend fun addServer(url: String, token: String?, preset: String? = null, name: String? = null): Pair<McpServer, Int> {
         val clean = url.trim()
-        if (!isAllowedUrl(clean)) throw McpException(tr("The address must start with https://", "주소는 https://로 시작해야 해요"))
+        if (!isAllowedUrl(clean)) throw McpException(tr("Use https://, or http:// only for localhost/127.0.0.1", "https://를 쓰거나 localhost/127.0.0.1에만 http://를 써요"))
         store.load()
         val taken = store.servers.value.map { it.name }.toSet()
         val base = McpRegistry.part(name ?: preset ?: McpRegistry.serverName(clean), "server").lowercase().take(24)
@@ -198,10 +198,16 @@ class Connectors(
             return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body")
         }
 
-        /** MCP servers are reached over https only (the app allows no cleartext traffic). */
+        /**
+         * Remote MCP servers require HTTPS. Plain HTTP is accepted only on loopback or the emulator host alias,
+         * matching network_security_config.xml, so a local Termux/Ollama-style server can run without a certificate.
+         */
         fun isAllowedUrl(url: String): Boolean {
             val u = url.trim().toHttpUrlOrNull() ?: return false
-            return u.isHttps && u.host.isNotEmpty() && u.username.isEmpty() && u.password.isEmpty()
+            if (u.host.isEmpty() || u.username.isNotEmpty() || u.password.isNotEmpty()) return false
+            return u.isHttps || (u.scheme == "http" && u.host in LOOPBACK_HOSTS)
         }
+
+        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1")
     }
 }

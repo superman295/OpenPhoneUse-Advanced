@@ -1,6 +1,7 @@
 package com.phoneuse.agent
 
 import android.content.Context
+import com.phoneuse.files.AdvancedFileTools
 import com.phoneuse.files.FileTools
 import com.phoneuse.model.ToolSpec
 import com.phoneuse.screen.CompressedScreen
@@ -56,6 +57,7 @@ class ToolDeps internal constructor(
     /** Asks unless the "confirm before sending" setting lets this run skip it. */
     val confirming: UserGate,
     val files: FileTools?,
+    val advancedFiles: AdvancedFileTools?,
     val memory: MemoryAccess?,
     val phone: PhoneAccess?,
     val messaging: MessagingAccess?,

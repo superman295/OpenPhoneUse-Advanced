@@ -14,6 +14,7 @@ import com.phoneuse.agent.SteeringQueue
 import com.phoneuse.agent.ToolExecutor
 import com.phoneuse.BuildConfig
 import com.phoneuse.agent.AgentPrompt
+import com.phoneuse.background.AgentForegroundService
 import com.phoneuse.agent.RoutineAccess
 import com.phoneuse.routine.RoutineRun
 import com.phoneuse.routine.RoutineSystem
@@ -38,6 +39,7 @@ import com.phoneuse.chat.HistoryBuilder
 import com.phoneuse.chat.ImageBudget
 import com.phoneuse.chat.MessageRole
 import com.phoneuse.chat.StepLog
+import com.phoneuse.files.AdvancedFileTools
 import com.phoneuse.files.AndroidExifReader
 import com.phoneuse.files.AttachmentStore
 import com.phoneuse.files.FileTools
@@ -339,6 +341,7 @@ class AgentRunner(
         // while this cleanup sat at the end of the very large body, so nothing was saved, the chat never came
         // back and the running-task notification stayed.
         val st = RunState()
+        AgentForegroundService.begin(context)
         try {
             runBody(st, conversationId, text, source, overlay, attachments, routine, suggested)
         } finally {
@@ -346,6 +349,7 @@ class AgentRunner(
             val runJob = currentCoroutineContext().job
             withContext(NonCancellable) {
                 // The run slot is freed by the job's completion (RunSlot, see send()), never here.
+                try {
                 endRun(
                     EndOfRun(
                         overlay, st.progress, st.conversation, st.reply, st.sources, st.searchCount(),
@@ -355,6 +359,9 @@ class AgentRunner(
                     ),
                     runJob,
                 )
+                } finally {
+                    AgentForegroundService.end(context)
+                }
             }
         }
     }
@@ -511,6 +518,11 @@ class AgentRunner(
                     },
                     if (Environment.isExternalStorageManager()) {
                         FileTools(Environment.getExternalStorageDirectory(), AndroidExifReader())
+                    } else {
+                        null
+                    },
+                    advancedFiles = if (Environment.isExternalStorageManager()) {
+                        AdvancedFileTools(Environment.getExternalStorageDirectory())
                     } else {
                         null
                     },

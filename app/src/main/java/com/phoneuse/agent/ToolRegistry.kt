@@ -15,6 +15,7 @@ internal object ToolRegistry {
         return listOfNotNull(
             d.screen,
             FileModule(d.files, d.confirming),
+            d.advancedFiles?.let { DevFileModule(it, d.confirming) },
             UserModule(d.gate),
             MemoryModule(d.memory, d.gate) { d.historyTainted || d.runTainted() },
             phone,
@@ -25,6 +26,8 @@ internal object ToolRegistry {
             PlanModule(),
             ControlsModule(d.phone?.controls),
             PeopleModule(d.phone?.callLog, d.phone?.contactAdder, d.gate, d.userGaveContact),
+            d.context?.let { com.phoneuse.termux.TermuxModule(com.phoneuse.termux.TermuxBridge(it), d.confirming) },
+            d.context?.let { com.phoneuse.github.GitHubModule(com.phoneuse.github.GitHubClient(it), d.confirming) },
             ConnectorModule(d.connectors, d.confirming),
         )
     }
