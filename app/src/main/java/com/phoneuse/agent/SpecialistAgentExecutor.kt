@@ -68,6 +68,8 @@ class SpecialistAgentExecutor(
                 "Return a concise factual report. Do not claim success without tool evidence. If blocked, state the blocker.",
         )
         var tokensUsed = 0L
+        var costUsd = 0.0
+        var costPriced = profile.inputCostPerMillionUsd > 0.0 && profile.outputCostPerMillionUsd > 0.0
         var lastToolOutput = ""
         for (step in 1..maxSteps) {
             val turn = try {
@@ -79,15 +81,27 @@ class SpecialistAgentExecutor(
             }
             turn.usage?.let { usage ->
                 tokensUsed += usage.inputTokens + usage.outputTokens
+                if (costPriced) {
+                    costUsd += usage.inputTokens * profile.inputCostPerMillionUsd / 1_000_000.0 +
+                        usage.outputTokens * profile.outputCostPerMillionUsd / 1_000_000.0
+                }
                 coordinator.updateProfile(profile.id) { it.copy(tokensUsedTotal = it.tokensUsedTotal + usage.inputTokens + usage.outputTokens) }
             }
             if (tokensUsed > profile.maxTokensPerRun) {
                 return "ERROR: stopped at token limit for ${profile.id} ($tokensUsed/${profile.maxTokensPerRun} tokens). Last tool output:\n$lastToolOutput"
             }
+            if (profile.maxCostUsd > 0.0 && costPriced && costUsd > profile.maxCostUsd) {
+                return "ERROR: stopped at cost limit for ${profile.id} (estimated $${"%.4f".format(costUsd)}/$${"%.4f".format(profile.maxCostUsd)}). Last tool output:\n$lastToolOutput"
+            }
             input += turn.reasoning
             turn.text?.let { input += InputItem.AssistantText(it) }
             if (turn.calls.isEmpty()) {
-                val report = turn.text ?: lastToolOutput.ifBlank { "(empty specialist report)" }
+                val baseReport = turn.text ?: lastToolOutput.ifBlank { "(empty specialist report)" }
+                val report = if (costPriced) {
+                    baseReport + "\n\nEstimated specialist cost: $" + "%.4f".format(costUsd) + " (user-configured rates)"
+                } else {
+                    baseReport
+                }
                 audit?.record("AGENT", "delegate_${profile.id}", "${task.title}\n${report.take(300)}")
                 return report
             }

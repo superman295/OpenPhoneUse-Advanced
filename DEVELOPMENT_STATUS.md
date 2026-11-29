@@ -38,3 +38,4 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Especialistas não recebem ferramentas recursivas de background/delegação; dessa forma uma subtarefa não pode criar uma nova cadeia autônoma ilimitada.
 - Validação local final destes incrementos: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram.
 - Limitações documentadas: memória semântica, SSH/workers, plugins, IA offline, custo em dólar, IDE profissional e delegação visual do especialista Android ainda não estão implementados.
+- Incremento adicional: agentes ganharam orçamento opcional em dólar com taxas de entrada/saída configuráveis pelo usuário; quando ambas as taxas são configuradas, a execução delegada calcula custo estimado e interrompe ao passar do orçamento. Compile e `SpecialistAgentExecutorTest` passaram.

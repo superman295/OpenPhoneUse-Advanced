@@ -32,7 +32,12 @@ data class AgentProfile(
     val instructions: String,
     val allowedTools: List<String> = emptyList(), // empty = all tools; otherwise prefix/exact match
     val maxTokensPerRun: Int = 60_000,
-    val maxCostUsd: Double = 0.50,
+    /** USD budget for one delegated run; 0 disables budget enforcement. Provider prices change, so rates are explicit. */
+    val maxCostUsd: Double = 0.0,
+    /** User/provider-configured USD per 1M input tokens; 0 means this agent has no cost estimate. */
+    val inputCostPerMillionUsd: Double = 0.0,
+    /** User/provider-configured USD per 1M output tokens; 0 means this agent has no cost estimate. */
+    val outputCostPerMillionUsd: Double = 0.0,
     val enabled: Boolean = true,
     val state: AgentRunState = AgentRunState.IDLE,
     val lastActionSummary: String = "",

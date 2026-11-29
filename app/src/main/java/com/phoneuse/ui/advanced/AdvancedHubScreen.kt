@@ -490,12 +490,16 @@ private fun AgentsTab() {
                     }
                     Text(p.instructions, style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Provider: ${p.providerOverride.ifBlank { "inherit" }} | Model: ${p.modelOverride.ifBlank { "inherit" }} | Token limit: ${p.maxTokensPerRun}", "Provedor: ${p.providerOverride.ifBlank { "herdado" }} | Modelo: ${p.modelOverride.ifBlank { "herdado" }} | Limite de tokens: ${p.maxTokensPerRun}"), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Cost budget: ${if (p.maxCostUsd > 0) "$" + p.maxCostUsd else "off"} | Rates in/out per 1M: ${p.inputCostPerMillionUsd}/${p.outputCostPerMillionUsd}", "Orçamento de custo: ${if (p.maxCostUsd > 0) "$" + p.maxCostUsd else "desligado"} | Taxas entrada/saída por 1M: ${p.inputCostPerMillionUsd}/${p.outputCostPerMillionUsd}"), style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Allowed tools: ${p.allowedTools.joinToString()}", "Ferramentas permitidas: ${p.allowedTools.joinToString()}"), style = MaterialTheme.typography.labelSmall)
 
                     var editing by remember(p.id) { mutableStateOf(false) }
                     var provider by remember(p.id) { mutableStateOf(p.providerOverride) }
                     var model by remember(p.id) { mutableStateOf(p.modelOverride) }
                     var tokenLimit by remember(p.id) { mutableStateOf(p.maxTokensPerRun.toString()) }
+                    var costLimit by remember(p.id) { mutableStateOf(p.maxCostUsd.toString()) }
+                    var inputRate by remember(p.id) { mutableStateOf(p.inputCostPerMillionUsd.toString()) }
+                    var outputRate by remember(p.id) { mutableStateOf(p.outputCostPerMillionUsd.toString()) }
                     var instructions by remember(p.id) { mutableStateOf(p.instructions) }
                     if (editing) {
                         OutlinedTextField(
@@ -521,6 +525,27 @@ private fun AgentsTab() {
                             singleLine = true,
                         )
                         OutlinedTextField(
+                            value = costLimit,
+                            onValueChange = { costLimit = it },
+                            label = { Text(hubTr("Cost budget USD per run (0 = off)", "Orçamento USD por execução (0 = desligado)")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = inputRate,
+                            onValueChange = { inputRate = it },
+                            label = { Text(hubTr("Input USD per 1M tokens (0 = unpriced)", "USD de entrada por 1M tokens (0 = sem preço)")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = outputRate,
+                            onValueChange = { outputRate = it },
+                            label = { Text(hubTr("Output USD per 1M tokens (0 = unpriced)", "USD de saída por 1M tokens (0 = sem preço)")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
                             value = instructions,
                             onValueChange = { instructions = it },
                             label = { Text(hubTr("Agent instructions", "Instruções do agente")) },
@@ -531,13 +556,19 @@ private fun AgentsTab() {
                             Button(onClick = {
                                 val validProvider = provider.isBlank() || provider.trim().uppercase() in setOf("CHATGPT", "API_KEY", "CLAUDE", "GROK", "GEMINI", "COMPATIBLE")
                                 val tokens = tokenLimit.toIntOrNull()?.coerceIn(1_000, 200_000)
-                                if (validProvider && tokens != null) {
+                                val cost = costLimit.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 100.0)
+                                val inRate = inputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
+                                val outRate = outputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
+                                if (validProvider && tokens != null && cost != null && inRate != null && outRate != null) {
                                     scope.launch {
                                         AppGraph.multiAgent.updateProfile(p.id) {
                                             it.copy(
                                                 providerOverride = provider.trim().uppercase(),
                                                 modelOverride = model.trim(),
                                                 maxTokensPerRun = tokens,
+                                                maxCostUsd = cost,
+                                                inputCostPerMillionUsd = inRate,
+                                                outputCostPerMillionUsd = outRate,
                                                 instructions = instructions.trim(),
                                             )
                                         }
