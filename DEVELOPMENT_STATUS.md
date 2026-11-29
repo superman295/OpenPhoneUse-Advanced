@@ -66,7 +66,7 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 
 ## Continuação 2.0 — API local, webhooks e painel web inicial (29 nov 2026)
 
-- API HTTP própria implementada em Kotlin com `HttpServer`, restrita a `127.0.0.1`, bearer token aleatório salvo no armazenamento criptografado e nunca exposto ao modelo.
+- API HTTP própria implementada em Kotlin com servidor HTTP dependency-free sobre sockets (porque Android não inclui `com.sun.net.httpserver`), restrita a `127.0.0.1`, bearer token aleatório salvo no armazenamento criptografado e nunca exposto ao modelo.
 - Painel web local inicial mostra status e tarefas; `/openapi.json` descreve os endpoints.
 - Webhook autenticado `POST /api/webhooks/agent` aceita `title`, `prompt` e `max_duration_minutes`, enfileira uma tarefa HEADLESS real e inicia o serviço autônomo existente.
 - Aba API adicionada ao hub para iniciar/parar o servidor, visualizar URL/token e rotacionar o token; ferramentas do agente `api_status`, `api_start` e `api_stop` exigem confirmação.
