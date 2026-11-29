@@ -50,3 +50,10 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Limitações reais: ainda não validado contra servidor SSH físico; a chave só é gravada quando o fingerprint SHA256 informado confere com uma nova varredura atômica; workers ainda não são distribuídos/coordenados; cancelamento individual de job em execução e recuperação avançada não existem.
 - Validação local do incremento SSH: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram.
 
+## Continuação 2.0 — documentos, diagnóstico Android e plugins iniciais (29 nov 2026)
+
+- `document_generate` integrado ao agente principal e especialistas: gera arquivos reais Markdown, HTML, DOCX mínimo e PDF textual dentro das raízes autorizadas, com confirmação antes de sobrescrever e auditoria.
+- `android_diagnostics`, `adb_exec`, `adb_logcat` e `shizuku_status` integrados: coleta diagnóstico real de Android/Termux, permite comandos ADB autorizados com confirmação por risco e informa explicitamente que IPC direto de Shizuku ainda não existe.
+- Sistema inicial de plugins implementado: manifestos JSON validados, instalação/ativação/exclusão, ferramentas dinâmicas `plugin_*` executadas via Termux, escaping de `{{input}}`, confirmação para comandos de risco e auditoria. Aba Plugins adicionada ao hub.
+- Testes novos aprovados: `DocumentGeneratorTest`, `AdvancedAndroidSupportTest`, `PluginStoreTest`.
+- Limitações reais: plugins não são assinados nem executados em sandbox forte; DOCX/PDF são simples; OCR e IPC Shizuku não implementados; ADB exige android-tools no Termux e autorização/depuração sem fio configurada pelo usuário.

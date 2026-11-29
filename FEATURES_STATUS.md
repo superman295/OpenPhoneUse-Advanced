@@ -39,14 +39,14 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Auditoria/correção integral da 1.0.0 | **Em progresso** nesta branch; primeiras correções críticas aplicadas |
 | Modos operacionais de raciocínio e orquestração avançada | **Não implementado** |
 | Computadores remotos, SSH e workers distribuídos | **Parcial**; perfis SSH persistentes, execução remota via OpenSSH/Termux e worker Python de fila por arquivos estão implementados nesta branch. Exige chave SSH configurada, fingerprint SHA256 verificado e validação real contra servidor físico/remoto; não há ainda painel distribuído, múltiplos workers coordenados ou recuperação avançada |
-| Shizuku/ADB/logcat/OCR avançado | **Não implementado** |
+| Shizuku/ADB/logcat/OCR avançado | **Parcial**; `android_diagnostics`, `adb_exec`, `adb_logcat` e `shizuku_status` estão integrados e retornam erros reais. Exigem adb no Termux/depuração autorizada para ADB. Integração IPC direta com Shizuku e OCR avançado ainda não existem |
 | IDE profissional completo | **Não implementado** |
-| Sistema de plugins/extensões | **Não implementado** |
+| Sistema de plugins/extensões | **Parcial**; plugins JSON declarativos instaláveis, ativáveis/removíveis e auditados estão implementados com ferramentas dinâmicas executadas via Termux, escaping de entrada e confirmações. Não há assinatura de plugins, sandbox forte, permissões granulares por plugin nem API Kotlin/Java de extensão |
 | IA local/offline | **Não implementado** |
 | Memória semântica/episódica/procedural de longo prazo | **Não implementado** |
 | Módulo Minecraft Developer completo | **Parcial** apenas scaffold/empacotamento Bedrock simples |
 | Voz/multimodal avançado | **Parcial** somente capacidades herdadas; escopo 2.0 não implementado |
-| Geração profissional de documentos | **Não implementado** |
+| Geração profissional de documentos | **Parcial**; geração real de Markdown, HTML, DOCX mínimo e PDF textual simples integrada ao agente. Ainda não há templates avançados, editor visual, imagens embutidas ou layout profissional completo |
 | API autenticada, webhooks e painel web | **Não implementado** |
 | Automações persistentes avançadas | **Parcial** pela base de rotinas/background; escopo avançado não implementado |
 | Controle de custo/performance por modelo | **Parcial**; limites de tokens, modo rápido/raciocínio e orçamento opcional por agente com taxas configuráveis existem, mas não há catálogo automático de preços nem painel consolidado |
@@ -64,6 +64,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Validação desta branch
 
+- `DocumentGeneratorTest`, `AdvancedAndroidSupportTest` e `PluginStoreTest`: aprovados nos incrementos documentos/diagnóstico/plugins.
 - `RemoteServerStoreTest` e `RemoteSshSupportTest`: aprovados; cobrem persistência de perfis sem chaves/senhas, validação contra injeção em host/usuário, quoting shell, construção SSH BatchMode/StrictHostKeyChecking e protocolo do worker.
 - `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status; será reexecutado integralmente antes do próximo PR/APK.
 - `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.

@@ -67,6 +67,7 @@ private enum class HubTab(val en: String, val pt: String) {
     BACKGROUND("Background", "Segundo plano"),
     AGENTS("Agents", "Agentes"),
     GITHUB("GitHub", "GitHub"),
+    PLUGINS("Plugins", "Plugins"),
     MEMORY("Memory", "Memória"),
     SECURITY("Security", "Segurança"),
     ;
@@ -133,6 +134,7 @@ fun AdvancedHubScreen(
                 HubTab.BACKGROUND -> BackgroundTab()
                 HubTab.AGENTS -> AgentsTab()
                 HubTab.GITHUB -> GitHubTab()
+                HubTab.PLUGINS -> PluginsTab()
                 HubTab.MEMORY -> MemoryTab()
                 HubTab.SECURITY -> SecurityTab()
             }
@@ -843,6 +845,69 @@ private fun RemoteSshTab() {
                                 AppGraph.audit.record("SSH", "delete_server_ui", server.id)
                             }
                         }) { Text(hubTr("Delete", "Excluir")) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginsTab() {
+    val scope = rememberCoroutineScope()
+    val plugins by AppGraph.pluginStore.plugins.collectAsState()
+    var manifest by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) { AppGraph.pluginStore.load() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Installable plugins", "Plugins instaláveis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Initial format: declarative JSON tools that run through Termux. Review every command; install only trusted plugins. Dynamic tools appear in the next agent run.", "Formato inicial: ferramentas JSON declarativas executadas pelo Termux. Revise cada comando; instale apenas plugins confiáveis. Ferramentas dinâmicas aparecem na próxima execução do agente."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = manifest,
+                        onValueChange = { manifest = it },
+                        label = { Text(hubTr("Plugin manifest JSON", "JSON do manifesto do plugin")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 5,
+                    )
+                    Button(
+                        enabled = manifest.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                runCatching { AppGraph.pluginStore.install(manifest) }
+                                    .onSuccess {
+                                        AppGraph.audit.record("PLUGIN", "install_ui", "${it.manifest.id} tools=${it.manifest.tools.size}")
+                                        status = hubTr("Installed ${it.manifest.name}. Tools: ", "Instalado ${it.manifest.name}. Ferramentas: ") + it.manifest.tools.joinToString(", ") { t -> "plugin_${it.manifest.id.replace('-', '_')}_${t.name}" }
+                                        manifest = ""
+                                    }
+                                    .onFailure { status = "ERROR: ${it.message}" }
+                            }
+                        },
+                    ) { Text(hubTr("Install plugin", "Instalar plugin")) }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        items(plugins, key = { it.manifest.id }) { plugin ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${plugin.manifest.name} v${plugin.manifest.version}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(plugin.manifest.description, style = MaterialTheme.typography.bodySmall)
+                    plugin.manifest.tools.forEach { tool ->
+                        Text("• plugin_${plugin.manifest.id.replace('-', '_')}_${tool.name}: ${tool.command}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { scope.launch { AppGraph.pluginStore.setEnabled(plugin.manifest.id, !plugin.enabled) } }) {
+                            Text(if (plugin.enabled) hubTr("Disable", "Desativar") else hubTr("Enable", "Ativar"))
+                        }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.pluginStore.delete(plugin.manifest.id) } }) { Text(hubTr("Delete", "Excluir")) }
                     }
                 }
             }
