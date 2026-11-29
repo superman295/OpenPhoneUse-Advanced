@@ -12,11 +12,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.phoneuse"
+        applicationId = "com.phoneuse.advanced"
         minSdk = 30
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.0.8"
+        versionCode = 100
+        versionName = "1.0.0"
     }
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's
