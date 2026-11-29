@@ -31,7 +31,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       # SHA-256 of the release signing certificate, as in release-check.yml.
-      EXPECTED_CERT: 975d08ddf64b789916a15d1ee5aeb6088a8aa176640f90524e9bd16fa8bec8c6
+      EXPECTED_CERT: a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a
       CHECK_ONLY: ${{ inputs.check_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,13 +100,13 @@ jobs:
           test "$cert" = "$EXPECTED_CERT"
           built="$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
           test "$built" = "$VERSION"
-          cp "$apk" OpenPhoneUse.apk
-          sha256sum OpenPhoneUse.apk > OpenPhoneUse.apk.sha256
+          cp "$apk" OpenPhoneUse-Advanced.apk
+          sha256sum OpenPhoneUse-Advanced.apk > OpenPhoneUse-Advanced.apk.sha256
 
       - name: Draft the release
         if: inputs.check_only != true
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "OpenPhoneUse $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
-            OpenPhoneUse.apk OpenPhoneUse.apk.sha256
+            --title "OpenPhoneUse Advanced $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            OpenPhoneUse-Advanced.apk OpenPhoneUse-Advanced.apk.sha256
           echo "Draft $TAG created. Read it on the Releases page, then publish it." >> "$GITHUB_STEP_SUMMARY"

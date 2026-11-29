@@ -12,11 +12,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.phoneuse"
+        // Distinct application id so Advanced can coexist with the original OpenPhoneUse install.
+        applicationId = "com.superman295.openphoneuseadvanced"
         minSdk = 30
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.0.8"
+        versionCode = 10001
+        versionName = "1.0.0-alpha1"
     }
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's
