@@ -96,7 +96,12 @@ def write_file(root, args):
     p.parent.mkdir(parents=True, exist_ok=True)
     if p.exists() and args.get("backup", True):
         backup = p.with_name(p.name + ".bak")
-        backup.write_bytes(p.read_bytes())
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(backup, flags, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            out.write(p.read_bytes())
     if args.get("append", False):
         with p.open("a", encoding="utf-8") as f:
             f.write(content)
@@ -131,7 +136,13 @@ def search_content(root, args):
     for p in base.rglob("*"):
         if len(hits) >= max_results:
             break
-        if any(part in skipped for part in p.parts) or not p.is_file() or p.stat().st_size > 2_000_000:
+        if any(part in skipped for part in p.parts) or p.is_symlink() or not p.is_file() or p.stat().st_size > 2_000_000:
+            continue
+        try:
+            resolved = p.resolve()
+        except Exception:
+            continue
+        if resolved != root and root not in resolved.parents:
             continue
         if not fnmatch.fnmatch(p.name, include):
             continue
