@@ -1,8 +1,22 @@
 # Changelog
 
-All notable changes to OpenPhoneUse are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The Android package id is `com.phoneuse`.
+All notable changes to OpenPhoneUse Advanced are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The Android package id is `com.superman295.openphoneuseadvanced`.
 
-## [Unreleased]
+## [1.0.0-alpha1] - 2026-11-29
+
+OpenPhoneUse Advanced alpha, based on upstream OpenPhoneUse v0.0.8 + `54a3ef0`.
+
+- **Distinct installable app.** The application id is now `com.superman295.openphoneuseadvanced`, so Advanced can coexist with the original OpenPhoneUse install.
+- **Direct Termux execution.** New `termux_run`, `termux_start`, `termux_status` and `termux_cancel` tools use Termux's documented RUN_COMMAND service without root or visual automation, returning stdout, stderr and exit state. Dangerous deletion/package/system-changing commands require confirmation.
+- **Advanced project files.** New tools read/write multiple UTF-8 files, edit exact text, search content recursively with regex, diff files, apply unified patches, zip/unzip safely, back up/restore files, analyze projects and perform local syntax checks.
+- **Authenticated local MCP.** HTTP MCP servers are now allowed on `localhost`/`127.0.0.1` while remote servers remain HTTPS-only. A new Python MCP server for Termux provides terminal, file, search, Git and project tools over authenticated loopback HTTP.
+- **GitHub integration.** A token configured in Connectors is stored encrypted and enables repository listing, file read/write, branch creation, pull requests, Actions dispatch, run status and job summaries.
+- **Long-running agent work.** Active agent runs now hold a narrow foreground service, improving survival of non-visual work while the app is minimized. This does not bypass Android battery/process limits or locked-screen visual-control restrictions.
+- **CI artifacts.** CI uploads the debug APK; the release workflow uses Advanced artifact names and the Advanced signing certificate fingerprint.
+
+Known alpha limits: Termux and foreground-service behavior still require physical-device validation; full multiagent orchestration, project memory and persistent checkpoint recovery are not implemented yet.
+
+## [Unreleased upstream base]
 
 - In a batch, the step right after a two-finger rotation or swipe checks screen capture again even when the screen looks unchanged, and a two-finger gesture makes one capture check before it starts instead of two.
 
