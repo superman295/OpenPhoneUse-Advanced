@@ -1,0 +1,249 @@
+package com.phoneuse.background
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.phoneuse.R
+import com.phoneuse.app.AppGraph
+import com.phoneuse.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Foreground Service (dataSync) that executes queued autonomous background tasks
+ * while the app is minimized or the screen is turned off (for HEADLESS tasks).
+ *
+ * - Enforces battery guard (pauses if battery < 10% and not charging).
+ * - Enforces screen-lock guard for UI_DEPENDENT tasks (pauses to WAITING_SCREEN_UNLOCK rather than promising locked-screen UI control).
+ * - Detects network loss and transitions tasks to WAITING_NETWORK, scheduling WorkManager recovery.
+ */
+class AutonomousTaskService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var workerJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                workerJob?.cancel()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE_ALL -> {
+                scope.launch {
+                    val store = AppGraph.backgroundTasks
+                    store.load().filter { it.status == BackgroundTaskStatus.RUNNING || it.status == BackgroundTaskStatus.QUEUED }
+                        .forEach { store.pause(it.id) }
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+                return START_NOT_STICKY
+            }
+        }
+
+        startForeground(NOTIFICATION_ID, buildNotification("OpenPhoneUse Advanced", "Checking autonomous task queue...", 0))
+
+        if (workerJob?.isActive != true) {
+            workerJob = scope.launch {
+                processQueue()
+            }
+        }
+        return START_STICKY
+    }
+
+    private suspend fun processQueue() {
+        val store = AppGraph.backgroundTasks
+        store.recoverInterruptedTasks()
+
+        while (true) {
+            val unlocked = isScreenUnlocked()
+            val task = store.nextRunnable(unlocked) ?: break
+
+            if (isBatteryCriticallyLow()) {
+                store.update(task.id) {
+                    it.copy(status = BackgroundTaskStatus.PAUSED, lastError = "Paused: battery below 10% and not charging.")
+                }
+                notifyProgress(task.title, "Paused due to low battery (<10%)", task.progressPercent)
+                break
+            }
+
+            if (task.executionMode == TaskExecutionMode.UI_DEPENDENT && !unlocked) {
+                store.update(task.id) {
+                    it.copy(status = BackgroundTaskStatus.WAITING_SCREEN_UNLOCK)
+                }
+                notifyProgress(task.title, "Waiting for screen unlock (UI task)", task.progressPercent)
+                delay(5_000L)
+                continue
+            }
+
+            if (!isNetworkAvailable()) {
+                store.update(task.id) {
+                    it.copy(status = BackgroundTaskStatus.WAITING_NETWORK, lastError = "Waiting for network connectivity.")
+                }
+                BackgroundTaskWorker.scheduleRecovery(applicationContext)
+                notifyProgress(task.title, "Waiting for internet connection...", task.progressPercent)
+                break
+            }
+
+            store.update(task.id) { it.copy(status = BackgroundTaskStatus.RUNNING, lastError = null) }
+            store.addCheckpoint(task.id, task.checkpoints.size, "Started in AutonomousTaskService", progressPercent = 10)
+            notifyProgress(task.title, "Running autonomously...", 15)
+
+            val promptWithResume = buildString {
+                append(task.prompt)
+                if (task.checkpoints.isNotEmpty()) {
+                    append("\n\n[Previous checkpoints]\n")
+                    task.checkpoints.takeLast(5).forEach { cp ->
+                        append("- Step ").append(cp.stepIndex).append(": ").append(cp.summary).append('\n')
+                    }
+                }
+                if (task.executionMode == TaskExecutionMode.HEADLESS) {
+                    append("\n[Execution mode: HEADLESS background. Prefer Termux, MCP, GitHub, and File tools; do not rely on screen taps.]")
+                }
+            }
+
+            try {
+                AppGraph.runner.runBackgroundTask(task.id, promptWithResume) { pct, statusText ->
+                    scope.launch {
+                        store.addCheckpoint(task.id, task.checkpoints.size + 1, statusText, progressPercent = pct)
+                        notifyProgress(task.title, statusText, pct)
+                    }
+                }
+                val latest = store.get(task.id)
+                if (latest?.status == BackgroundTaskStatus.RUNNING) {
+                    store.update(task.id) {
+                        it.copy(status = BackgroundTaskStatus.COMPLETED, progressPercent = 100, resultSummary = "Completed")
+                    }
+                }
+            } catch (e: Exception) {
+                val cur = store.get(task.id)
+                val retries = (cur?.retryCount ?: 0) + 1
+                val isNet = !isNetworkAvailable()
+                store.update(task.id) {
+                    it.copy(
+                        status = when {
+                            isNet -> BackgroundTaskStatus.WAITING_NETWORK
+                            retries <= it.maxRetries -> BackgroundTaskStatus.QUEUED
+                            else -> BackgroundTaskStatus.FAILED
+                        },
+                        retryCount = retries,
+                        lastError = e.message ?: "Execution error",
+                    )
+                }
+                if (isNet) {
+                    BackgroundTaskWorker.scheduleRecovery(applicationContext)
+                    break
+                }
+            }
+        }
+
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun isScreenUnlocked(): Boolean {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return true
+        return !km.isKeyguardLocked
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun isBatteryCriticallyLow(): Boolean {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
+        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charging = bm.isCharging
+        return level in 1..9 && !charging
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Autonomous Background Tasks",
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            mgr.createNotificationChannel(channel)
+        }
+    }
+
+    private fun notifyProgress(title: String, text: String, progress: Int) {
+        val mgr = getSystemService(NotificationManager::class.java)
+        mgr.notify(NOTIFICATION_ID, buildNotification(title, text, progress))
+    }
+
+    private fun buildNotification(title: String, text: String, progress: Int): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val pauseIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, AutonomousTaskService::class.java).setAction(ACTION_PAUSE_ALL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setProgress(100, progress.coerceIn(0, 100), progress <= 0)
+            .addAction(0, "Pause", pauseIntent)
+            .build()
+    }
+
+    override fun onDestroy() {
+        workerJob?.cancel()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "openphoneuse_autonomous_bg"
+        const val NOTIFICATION_ID = 4102
+        const val ACTION_START = "com.phoneuse.advanced.ACTION_START_BG"
+        const val ACTION_STOP = "com.phoneuse.advanced.ACTION_STOP_BG"
+        const val ACTION_PAUSE_ALL = "com.phoneuse.advanced.ACTION_PAUSE_ALL_BG"
+
+        fun start(context: Context) {
+            val intent = Intent(context, AutonomousTaskService::class.java).setAction(ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+    }
+}

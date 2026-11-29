@@ -252,6 +252,33 @@ class AgentRunner(
     @Volatile private var steps: MutableList<StepLog>? = null
 
     /**
+     * Executes a queued autonomous background task and suspends until the run completes.
+     * Used by [com.phoneuse.background.AutonomousTaskService].
+     */
+    suspend fun runBackgroundTask(
+        taskId: String,
+        prompt: String,
+        onProgress: (Int, String) -> Unit = { _, _ -> },
+    ) {
+        while (running.value) {
+            delay(1_500L)
+        }
+        onProgress(20, "Launching autonomous run ($taskId)")
+        val started = send(
+            conversationId = null,
+            text = prompt,
+            source = Source.ROUTINE,
+            quiet = true,
+        )
+        if (!started) {
+            throw IllegalStateException("Agent runner is busy; will retry.")
+        }
+        onProgress(40, "Agent executing background task...")
+        running.first { !it }
+        onProgress(95, "Autonomous run finished")
+    }
+
+    /**
      * Sends [text] to [conversationId], or to a new conversation titled with its first 30 characters when null.
      * Returns true only when a run was actually launched. [attachments] go with the user message (never for
      * [Source.CARD]). [suggested]: [text] is a side-button suggestion the model wrote from the screen, so it is

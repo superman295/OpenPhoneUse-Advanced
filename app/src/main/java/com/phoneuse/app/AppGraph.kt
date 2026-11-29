@@ -1,6 +1,7 @@
 package com.phoneuse.app
 
 import android.content.Context
+import com.phoneuse.background.BackgroundTaskStore
 import com.phoneuse.chat.ChatRepository
 import com.phoneuse.chat.Retention
 import com.phoneuse.service.SettleSpeed
@@ -52,6 +53,10 @@ object AppGraph {
     lateinit var memories: SqliteMemoryStore
         private set
 
+    /** Persistent autonomous background task queue and history. */
+    lateinit var backgroundTasks: BackgroundTaskStore
+        private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
@@ -71,6 +76,7 @@ object AppGraph {
     fun init(context: Context) {
         val app = context.applicationContext
         settings = SettingsStore(app)
+        backgroundTasks = BackgroundTaskStore(java.io.File(app.filesDir, "advanced/background_tasks.json"))
         // Runs at every start and does nothing once they are gone; a failure just tries again next start.
         scope.launch { runCatching { settings.dropRetiredSecrets() } }
         scope.launch { runCatching { settings.dropRetiredPrefs() } }

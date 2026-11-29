@@ -184,6 +184,11 @@
         <receiver
             android:name=".termux.TermuxResultReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".background.AutonomousTaskService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- "알아서 챙기기": the 15-minute check and a nudge swiped away or put off. -->
         <receiver
             android:name=".proactive.ProactiveReceiver"
