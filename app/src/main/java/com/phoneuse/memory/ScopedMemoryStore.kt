@@ -1,0 +1,178 @@
+package com.phoneuse.memory
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+
+@Serializable
+enum class MemoryScope {
+    GLOBAL,
+    PROJECT,
+    AGENT,
+    DECISION,
+    SOLVED_ISSUE,
+}
+
+@Serializable
+data class ScopedMemoryEntry(
+    val id: String,
+    val scope: MemoryScope,
+    val scopeId: String = "", // projectId or agentId (blank for GLOBAL)
+    val title: String,
+    val content: String,
+    val tags: List<String> = emptyList(),
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+)
+
+/**
+ * Advanced scoped memory complementing upstream [SqliteMemoryStore].
+ * Stores global, per-project, per-agent, architectural decision, and solved-issue entries,
+ * supporting selective keyword retrieval to minimize LLM token consumption, plus JSON export/import.
+ */
+class ScopedMemoryStore(
+    private val storeFile: File,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+    private val mutex = Mutex()
+    private val _entries = MutableStateFlow<List<ScopedMemoryEntry>>(emptyList())
+    val entries: StateFlow<List<ScopedMemoryEntry>> = _entries.asStateFlow()
+    private var loaded = false
+
+    suspend fun load(): List<ScopedMemoryEntry> = mutex.withLock {
+        ensureLoadedLocked()
+        _entries.value
+    }
+
+    suspend fun save(
+        scope: MemoryScope,
+        title: String,
+        content: String,
+        scopeId: String = "",
+        tags: List<String> = emptyList(),
+    ): ScopedMemoryEntry = mutex.withLock {
+        ensureLoadedLocked()
+        val ts = now()
+        val entry = ScopedMemoryEntry(
+            id = "mem_${UUID.randomUUID().toString().take(8)}",
+            scope = scope,
+            scopeId = scopeId.trim(),
+            title = title.trim(),
+            content = content.trim(),
+            tags = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
+            createdAtMs = ts,
+            updatedAtMs = ts,
+        )
+        _entries.value = (listOf(entry) + _entries.value).take(500)
+        persistLocked()
+        entry
+    }
+
+    suspend fun delete(entryId: String): Boolean = mutex.withLock {
+        ensureLoadedLocked()
+        val before = _entries.value.size
+        _entries.value = _entries.value.filterNot { it.id == entryId }
+        val removed = _entries.value.size < before
+        if (removed) persistLocked()
+        removed
+    }
+
+    suspend fun clearScope(scope: MemoryScope, scopeId: String? = null): Int = mutex.withLock {
+        ensureLoadedLocked()
+        val before = _entries.value.size
+        _entries.value = _entries.value.filterNot { e ->
+            e.scope == scope && (scopeId == null || e.scopeId == scopeId)
+        }
+        val removed = before - _entries.value.size
+        if (removed > 0) persistLocked()
+        removed
+    }
+
+    /**
+     * Selective context retrieval ranked by keyword overlap + recency, bounded by [maxChars]
+     * so prompts stay lean and avoid sending entire files unnecessarily.
+     */
+    suspend fun retrieveRelevant(
+        query: String,
+        scope: MemoryScope? = null,
+        scopeId: String? = null,
+        maxResults: Int = 8,
+        maxChars: Int = 4_000,
+    ): List<ScopedMemoryEntry> = mutex.withLock {
+        ensureLoadedLocked()
+        val terms = tokenize(query)
+        val filtered = _entries.value.filter { e ->
+            (scope == null || e.scope == scope) &&
+                (scopeId.isNullOrBlank() || e.scopeId == scopeId || e.scope == MemoryScope.GLOBAL)
+        }
+        val scored = filtered.map { entry ->
+            val hay = tokenize("${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}")
+            val overlap = if (terms.isEmpty()) 1 else terms.count { it in hay }
+            entry to overlap
+        }
+            .filter { (_, score) -> terms.isEmpty() || score > 0 }
+            .sortedWith(compareByDescending<Pair<ScopedMemoryEntry, Int>> { it.second }.thenByDescending { it.first.updatedAtMs })
+
+        val out = mutableListOf<ScopedMemoryEntry>()
+        var chars = 0
+        for ((entry, _) in scored) {
+            if (out.size >= maxResults) break
+            val cost = entry.title.length + entry.content.length + 32
+            if (chars + cost > maxChars && out.isNotEmpty()) break
+            out += entry
+            chars += cost
+        }
+        out
+    }
+
+    suspend fun exportJson(): String = mutex.withLock {
+        ensureLoadedLocked()
+        json.encodeToString(_entries.value)
+    }
+
+    suspend fun importJson(rawJson: String, merge: Boolean = true): Int = mutex.withLock {
+        ensureLoadedLocked()
+        val incoming = json.decodeFromString<List<ScopedMemoryEntry>>(rawJson)
+        _entries.value = if (merge) {
+            val existingIds = _entries.value.map { it.id }.toSet()
+            (_entries.value + incoming.filterNot { it.id in existingIds }).take(500)
+        } else {
+            incoming.take(500)
+        }
+        persistLocked()
+        incoming.size
+    }
+
+    private fun tokenize(text: String): Set<String> =
+        text.lowercase().split(Regex("[^a-z0-9_]+")).filter { it.length >= 2 }.toSet()
+
+    private fun ensureLoadedLocked() {
+        if (!loaded) {
+            if (storeFile.isFile) {
+                runCatching {
+                    _entries.value = json.decodeFromString<List<ScopedMemoryEntry>>(storeFile.readText())
+                }
+            }
+            loaded = true
+        }
+    }
+
+    private fun persistLocked() {
+        storeFile.parentFile?.mkdirs()
+        val tmp = File(storeFile.parentFile, "${storeFile.name}.tmp")
+        tmp.writeText(json.encodeToString(_entries.value))
+        tmp.renameTo(storeFile)
+    }
+}

@@ -1,0 +1,184 @@
+package com.phoneuse.multiagent
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Coordinates multi-agent configuration, parallel task delegation, file-level conflict prevention,
+ * and exclusive visual UI control via AccessibilityService mutex.
+ */
+class MultiAgentCoordinator(
+    private val storeFile: File,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+    private val stateMutex = Mutex()
+    private val visualUiMutex = Mutex()
+    private val fileLocks = ConcurrentHashMap<String, Mutex>()
+
+    private val _settings = MutableStateFlow(MultiAgentSettings())
+    val settings: StateFlow<MultiAgentSettings> = _settings.asStateFlow()
+
+    private val _messages = MutableStateFlow<List<AgentMessage>>(emptyList())
+    val messages: StateFlow<List<AgentMessage>> = _messages.asStateFlow()
+
+    private var loaded = false
+
+    suspend fun load(): MultiAgentSettings = stateMutex.withLock {
+        ensureLoadedLocked()
+        _settings.value
+    }
+
+    suspend fun setSingleAgentMode(enabled: Boolean) = stateMutex.withLock {
+        ensureLoadedLocked()
+        _settings.value = _settings.value.copy(singleAgentMode = enabled)
+        saveLocked()
+    }
+
+    suspend fun setMaxConcurrentAgents(max: Int) = stateMutex.withLock {
+        ensureLoadedLocked()
+        _settings.value = _settings.value.copy(maxConcurrentAgents = max.coerceIn(1, 4))
+        saveLocked()
+    }
+
+    suspend fun updateProfile(agentId: String, transform: (AgentProfile) -> AgentProfile): AgentProfile? = stateMutex.withLock {
+        ensureLoadedLocked()
+        var out: AgentProfile? = null
+        val updated = _settings.value.profiles.map { p ->
+            if (p.id == agentId) transform(p).also { out = it } else p
+        }
+        _settings.value = _settings.value.copy(profiles = updated)
+        if (out != null) saveLocked()
+        out
+    }
+
+    /** Checks if an agent profile is authorized to invoke a given tool name. */
+    fun isToolAllowed(profile: AgentProfile, toolName: String): Boolean {
+        if (profile.allowedTools.isEmpty()) return true
+        return profile.allowedTools.any { rule ->
+            toolName == rule || toolName.startsWith(rule)
+        }
+    }
+
+    /** Executes [block] while holding an exclusive per-file lock to prevent multi-agent edit conflicts. */
+    suspend fun <T> withFileLock(path: String, block: suspend () -> T): T {
+        val canonical = File(path).absolutePath
+        val lock = fileLocks.computeIfAbsent(canonical) { Mutex() }
+        return lock.withLock { block() }
+    }
+
+    /** Executes [block] while holding the exclusive Android UI AccessibilityService lock. */
+    suspend fun <T> withVisualControlLock(agentId: String, block: suspend () -> T): T {
+        updateProfile(agentId) { it.copy(state = AgentRunState.WAITING_LOCK) }
+        return visualUiMutex.withLock {
+            updateProfile(agentId) { it.copy(state = AgentRunState.RUNNING) }
+            try {
+                block()
+            } finally {
+                updateProfile(agentId) { it.copy(state = AgentRunState.IDLE) }
+            }
+        }
+    }
+
+    /**
+     * Runs one or more delegated agent tasks with bounded concurrency (`maxConcurrentAgents`),
+     * falling back to sequential single-agent mode if `singleAgentMode == true`.
+     */
+    suspend fun dispatchTasks(
+        tasks: List<DelegatedTask>,
+        executor: suspend (AgentProfile, DelegatedTask) -> String,
+    ): List<DelegatedResult> = coroutineScope {
+        val cfg = load()
+        val limit = if (cfg.singleAgentMode) 1 else cfg.maxConcurrentAgents.coerceIn(1, 4)
+        val sem = Semaphore(limit)
+
+        tasks.map { task ->
+            async {
+                sem.withPermit {
+                    val targetId = if (cfg.singleAgentMode) "supervisor" else task.agentId
+                    val profile = cfg.profiles.firstOrNull { it.id == targetId && it.enabled }
+                        ?: cfg.profiles.first()
+
+                    recordMessage(task.fromAgentId, profile.id, task.title, task.prompt)
+                    updateProfile(profile.id) { it.copy(state = AgentRunState.RUNNING, lastActionSummary = task.title) }
+
+                    try {
+                        val output = if (profile.role.requiresUiControl) {
+                            withVisualControlLock(profile.id) { executor(profile, task) }
+                        } else {
+                            executor(profile, task)
+                        }
+                        updateProfile(profile.id) { it.copy(state = AgentRunState.COMPLETED, lastActionSummary = "Done: ${task.title}") }
+                        recordMessage(profile.id, task.fromAgentId, "Result: ${task.title}", output.take(1000))
+                        DelegatedResult(profile.id, task.title, output, success = true)
+                    } catch (e: Exception) {
+                        val err = e.message ?: "Agent execution failed"
+                        updateProfile(profile.id) { it.copy(state = AgentRunState.FAILED, lastActionSummary = "Failed: $err") }
+                        DelegatedResult(profile.id, task.title, err, success = false)
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
+    private fun recordMessage(from: String, to: String, title: String, content: String) {
+        val msg = AgentMessage(
+            id = UUID.randomUUID().toString().take(8),
+            fromAgentId = from,
+            toAgentId = to,
+            taskTitle = title,
+            content = content.take(2000),
+            timestampMs = now(),
+        )
+        _messages.value = (_messages.value + msg).takeLast(100)
+    }
+
+    private fun ensureLoadedLocked() {
+        if (!loaded) {
+            if (storeFile.isFile) {
+                runCatching {
+                    _settings.value = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
+                }
+            }
+            loaded = true
+        }
+    }
+
+    private fun saveLocked() {
+        storeFile.parentFile?.mkdirs()
+        val tmp = File(storeFile.parentFile, "${storeFile.name}.tmp")
+        tmp.writeText(json.encodeToString(_settings.value))
+        tmp.renameTo(storeFile)
+    }
+
+    data class DelegatedTask(
+        val agentId: String,
+        val title: String,
+        val prompt: String,
+        val fromAgentId: String = "supervisor",
+    )
+
+    data class DelegatedResult(
+        val agentId: String,
+        val title: String,
+        val output: String,
+        val success: Boolean,
+    )
+}
