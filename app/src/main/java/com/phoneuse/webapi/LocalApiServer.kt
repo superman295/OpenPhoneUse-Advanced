@@ -95,7 +95,7 @@ class LocalApiServer(
             if (state == 4) break
         }
         if (state != 4) return null
-        val headerText = headerBytes.toString(StandardCharsets.ISO_8859_1)
+        val headerText = String(headerBytes.toByteArray(), StandardCharsets.ISO_8859_1)
         val lines = headerText.split("\r\n")
         val first = lines.firstOrNull()?.split(' ') ?: return null
         if (first.size < 2) return null
