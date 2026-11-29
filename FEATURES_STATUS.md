@@ -64,7 +64,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Validação desta branch
 
-- `DocumentGeneratorTest`, `AdvancedAndroidSupportTest` e `PluginStoreTest`: aprovados nos incrementos documentos/diagnóstico/plugins.
+- `DocumentGeneratorTest`, `AdvancedAndroidSupportTest`, `PluginStoreTest`, `LocalSemanticEmbedderTest` e `LocalApiServerTest`: aprovados nos incrementos documentos/diagnóstico/plugins/memória semântica local.
 - `RemoteServerStoreTest` e `RemoteSshSupportTest`: aprovados; cobrem persistência de perfis sem chaves/senhas, validação contra injeção em host/usuário, quoting shell, construção SSH BatchMode/StrictHostKeyChecking e protocolo do worker.
 - `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status; será reexecutado integralmente antes do próximo PR/APK.
 - `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.

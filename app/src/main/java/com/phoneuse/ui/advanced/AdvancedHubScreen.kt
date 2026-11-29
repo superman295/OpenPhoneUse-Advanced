@@ -68,6 +68,7 @@ private enum class HubTab(val en: String, val pt: String) {
     AGENTS("Agents", "Agentes"),
     GITHUB("GitHub", "GitHub"),
     PLUGINS("Plugins", "Plugins"),
+    API("API", "API"),
     MEMORY("Memory", "Memória"),
     SECURITY("Security", "Segurança"),
     ;
@@ -135,6 +136,7 @@ fun AdvancedHubScreen(
                 HubTab.AGENTS -> AgentsTab()
                 HubTab.GITHUB -> GitHubTab()
                 HubTab.PLUGINS -> PluginsTab()
+                HubTab.API -> LocalApiTab()
                 HubTab.MEMORY -> MemoryTab()
                 HubTab.SECURITY -> SecurityTab()
             }
@@ -909,6 +911,55 @@ private fun PluginsTab() {
                         }
                         OutlinedButton(onClick = { scope.launch { AppGraph.pluginStore.delete(plugin.manifest.id) } }) { Text(hubTr("Delete", "Excluir")) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalApiTab() {
+    val scope = rememberCoroutineScope()
+    val running by com.phoneuse.webapi.LocalApiServerManager.running.collectAsState()
+    var token by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) { token = com.phoneuse.webapi.LocalApiServerManager.token() }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Local API, webhooks & web panel", "API local, webhooks e painel web"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Loopback-only authenticated HTTP API. The token is generated locally, stored encrypted, and never exposed to the model. Endpoints: /api/status, /api/tasks and POST /api/webhooks/agent.", "API HTTP autenticada apenas em loopback. O token é gerado localmente, salvo criptografado e nunca exposto ao modelo. Endpoints: /api/status, /api/tasks e POST /api/webhooks/agent."), style = MaterialTheme.typography.bodySmall)
+                    Text(if (running) hubTr("Status: running", "Status: executando") else hubTr("Status: stopped", "Status: parado"), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            scope.launch {
+                                status = runCatching { "URL: " + com.phoneuse.webapi.LocalApiServerManager.start() }.getOrElse { "ERROR: ${it.message}" }
+                            }
+                        }) { Text(hubTr("Start API", "Iniciar API")) }
+                        OutlinedButton(onClick = { scope.launch { com.phoneuse.webapi.LocalApiServerManager.stop() } }) { Text(hubTr("Stop", "Parar")) }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                token = com.phoneuse.webapi.LocalApiServerManager.rotateToken()
+                                status = hubTr("Token rotated. Update webhook clients.", "Token rotacionado. Atualize os clientes de webhook.")
+                            }
+                        }) { Text(hubTr("Rotate token", "Rotacionar token")) }
+                    }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Owner-only credentials", "Credenciais somente do proprietário"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Bearer token (do not share):", "Token bearer (não compartilhe):"), style = MaterialTheme.typography.bodySmall)
+                    Text(token, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    Text(hubTr("Panel URL when running:", "URL do painel quando executando:"), style = MaterialTheme.typography.bodySmall)
+                    Text("http://127.0.0.1:8765/?token=$token", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    Text(hubTr("Webhook example: curl -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{\"title\":\"test\",\"prompt\":\"Summarize project status\"}' http://127.0.0.1:8765/api/webhooks/agent", "Exemplo de webhook: curl -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{\"title\":\"teste\",\"prompt\":\"Resuma o status do projeto\"}' http://127.0.0.1:8765/api/webhooks/agent"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

@@ -46,6 +46,8 @@ import java.util.concurrent.TimeUnit
 
 /** Process-wide singletons, initialised once from PhoneUseApp.onCreate. */
 object AppGraph {
+    lateinit var appContext: Context
+        private set
     lateinit var settings: SettingsStore
         private set
     lateinit var http: OkHttpClient
@@ -127,6 +129,7 @@ object AppGraph {
 
     fun init(context: Context) {
         val app = context.applicationContext
+        appContext = app
         settings = SettingsStore(app)
         backgroundTasks = BackgroundTaskStore(java.io.File(app.filesDir, "advanced/background_tasks.json"))
         // Runs at every start and does nothing once they are gone; a failure just tries again next start.

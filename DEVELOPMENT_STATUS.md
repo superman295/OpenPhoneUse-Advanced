@@ -57,3 +57,18 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Sistema inicial de plugins implementado: manifestos JSON validados, instalação/ativação/exclusão, ferramentas dinâmicas `plugin_*` executadas via Termux, escaping de `{{input}}`, confirmação para comandos de risco e auditoria. Aba Plugins adicionada ao hub.
 - Testes novos aprovados: `DocumentGeneratorTest`, `AdvancedAndroidSupportTest`, `PluginStoreTest`.
 - Limitações reais: plugins não são assinados nem executados em sandbox forte; DOCX/PDF são simples; OCR e IPC Shizuku não implementados; ADB exige android-tools no Termux e autorização/depuração sem fio configurada pelo usuário.
+
+## Continuação 2.0 — memória semântica offline leve (29 nov 2026)
+
+- `ScopedMemoryStore` agora combina recuperação por palavras-chave com vetores hashing locais de 256 dimensões e similaridade de cosseno, preservando orçamento de caracteres e reduzindo contexto irrelevante.
+- Implementação real e offline, mas honestamente limitada: são embeddings determinísticos baseados em hashing/n-grams, não embeddings neurais de transformer; não substituem modelos de embeddings de provedores.
+- Teste novo aprovado: `LocalSemanticEmbedderTest`.
+
+## Continuação 2.0 — API local, webhooks e painel web inicial (29 nov 2026)
+
+- API HTTP própria implementada em Kotlin com `HttpServer`, restrita a `127.0.0.1`, bearer token aleatório salvo no armazenamento criptografado e nunca exposto ao modelo.
+- Painel web local inicial mostra status e tarefas; `/openapi.json` descreve os endpoints.
+- Webhook autenticado `POST /api/webhooks/agent` aceita `title`, `prompt` e `max_duration_minutes`, enfileira uma tarefa HEADLESS real e inicia o serviço autônomo existente.
+- Aba API adicionada ao hub para iniciar/parar o servidor, visualizar URL/token e rotacionar o token; ferramentas do agente `api_status`, `api_start` e `api_stop` exigem confirmação.
+- Limitações reais: não há TLS nem exposição remota embutida (qualquer túnel/proxy é responsabilidade explícita do usuário), webhooks de saída não implementados, painel é simples e o servidor morre se o processo Android for encerrado.
+- Teste novo aprovado: `LocalApiServerTest`.

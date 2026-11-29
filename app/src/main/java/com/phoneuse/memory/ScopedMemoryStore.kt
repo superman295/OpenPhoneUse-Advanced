@@ -117,13 +117,16 @@ class ScopedMemoryStore(
             (scope == null || e.scope == scope) &&
                 (scopeId.isNullOrBlank() || e.scopeId == scopeId || e.scope == MemoryScope.GLOBAL)
         }
+        val queryEmbedding = LocalSemanticEmbedder.embed(query)
         val scored = filtered.map { entry ->
-            val hay = tokenize("${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}")
+            val text = "${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}"
+            val hay = tokenize(text)
             val overlap = if (terms.isEmpty()) 1 else terms.count { it in hay }
-            entry to overlap
+            val semantic = if (query.isBlank()) 0f else LocalSemanticEmbedder.cosine(queryEmbedding, LocalSemanticEmbedder.embed(text))
+            entry to (overlap.toFloat() + semantic.coerceAtLeast(0f) * 2f)
         }
-            .filter { (_, score) -> terms.isEmpty() || score > 0 }
-            .sortedWith(compareByDescending<Pair<ScopedMemoryEntry, Int>> { it.second }.thenByDescending { it.first.updatedAtMs })
+            .filter { (_, score) -> terms.isEmpty() || score > 0f }
+            .sortedWith(compareByDescending<Pair<ScopedMemoryEntry, Float>> { it.second }.thenByDescending { it.first.updatedAtMs })
 
         val out = mutableListOf<ScopedMemoryEntry>()
         var chars = 0
