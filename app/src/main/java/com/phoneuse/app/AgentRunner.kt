@@ -557,6 +557,18 @@ class AgentRunner(
                     fixedSend = routine?.fixedSend,
                     appContext = context,
                     inlineRisk = settings.riskJudge.first(),
+                    registry = { deps ->
+                        com.phoneuse.agent.ToolRegistry.modules(deps) + listOf(
+                            com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
+                            com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
+                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts")),
+                            com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
+                                com.phoneuse.background.AutonomousTaskService.start(context)
+                            },
+                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
+                        )
+                    },
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).

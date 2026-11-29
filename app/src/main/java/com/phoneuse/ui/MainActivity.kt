@@ -116,7 +116,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Screen { CHAT, SETTINGS, USAGE, MEMORY, CONNECTORS, DIGEST, ROUTINES, NUDGES }
+private enum class Screen { CHAT, SETTINGS, USAGE, MEMORY, CONNECTORS, DIGEST, ROUTINES, NUDGES, ADVANCED_HUB }
 
 /** Width from which the conversation list stays on screen (unfolded Fold, tablets). */
 private val WIDE = FoldLayoutPolicy.WIDE_DP.dp
@@ -537,6 +537,7 @@ private fun AppRoot(
     BackHandler(enabled = screen == Screen.USAGE) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.MEMORY) { screen = memoryFrom }
     BackHandler(enabled = screen == Screen.CONNECTORS) { screen = Screen.SETTINGS }
+    BackHandler(enabled = screen == Screen.ADVANCED_HUB) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.DIGEST) { screen = digestFrom }
     BackHandler(enabled = screen == Screen.ROUTINES) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.NUDGES) { screen = Screen.SETTINGS }
@@ -658,6 +659,10 @@ private fun AppRoot(
                 scope.launch { drawerState.close() }
             },
             routinesOn = routineList.count { it.enabled },
+            onAdvancedHub = {
+                screen = Screen.ADVANCED_HUB
+                scope.launch { drawerState.close() }
+            },
         )
 
         @Composable
@@ -717,6 +722,16 @@ private fun AppRoot(
             }
             Screen.NUDGES -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                 NudgeSettingsScreen(onBack = { screen = Screen.SETTINGS }, modifier = Modifier.widthIn(max = 640.dp))
+            }
+            Screen.ADVANCED_HUB -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
+                com.phoneuse.ui.advanced.AdvancedHubScreen(
+                    onBack = { screen = Screen.CHAT },
+                    onOpenConnectors = { screen = Screen.CONNECTORS },
+                    onRunPromptInChat = { prompt ->
+                        vm.startTyped(prompt)
+                        screen = Screen.CHAT
+                    },
+                )
             }
             Screen.CONNECTORS -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                 ConnectorsScreen(

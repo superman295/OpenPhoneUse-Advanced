@@ -1,8 +1,18 @@
 package com.phoneuse.app
 
 import android.content.Context
+import android.os.Environment
 import com.phoneuse.background.BackgroundTaskStore
 import com.phoneuse.chat.ChatRepository
+import com.phoneuse.files.AdvancedFileTools
+import com.phoneuse.github.GitHubClient
+import com.phoneuse.memory.ScopedMemoryStore
+import com.phoneuse.multiagent.MultiAgentCoordinator
+import com.phoneuse.projects.CodingSessionEngine
+import com.phoneuse.projects.ProjectWorkspaceStore
+import com.phoneuse.security.AuditLogStore
+import com.phoneuse.termux.TermuxCommandBridge
+import java.io.File
 import com.phoneuse.chat.Retention
 import com.phoneuse.service.SettleSpeed
 import kotlinx.coroutines.CancellationException
@@ -55,6 +65,38 @@ object AppGraph {
 
     /** Persistent autonomous background task queue and history. */
     lateinit var backgroundTasks: BackgroundTaskStore
+        private set
+
+    /** Direct Termux execution bridge (loopback HTTP + RUN_COMMAND fallback). */
+    lateinit var termuxBridge: TermuxCommandBridge
+        private set
+
+    /** Advanced multi-file, search, diff, patch, zip, and project analysis tools. */
+    lateinit var advancedFiles: AdvancedFileTools
+        private set
+
+    /** Managed software projects workspace store. */
+    lateinit var projects: ProjectWorkspaceStore
+        private set
+
+    /** Autonomous coding plan, loop guard, and Bedrock .mcaddon engine. */
+    lateinit var codingEngine: CodingSessionEngine
+        private set
+
+    /** Official GitHub REST API v3 & Actions client. */
+    lateinit var github: GitHubClient
+        private set
+
+    /** Multi-agent coordinator (7 specialist agents, UI mutex, file locks). */
+    lateinit var multiAgent: MultiAgentCoordinator
+        private set
+
+    /** Scoped memory store (Global / Project / Agent / Decisions / Solved Issues). */
+    lateinit var scopedMemory: ScopedMemoryStore
+        private set
+
+    /** Secret-redacted security & action audit log. */
+    lateinit var audit: AuditLogStore
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -139,6 +181,23 @@ object AppGraph {
             ConnectorStore(read = { settings.readSecret(it) }, write = { k, v -> settings.writeSecret(k, v) }),
             log = { android.util.Log.w("Connectors", it) },
         )
+        val advDir = File(app.filesDir, "advanced").apply { mkdirs() }
+        val storageRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: app.filesDir
+        advancedFiles = AdvancedFileTools(primaryRoot = storageRoot, extraRoots = listOf(app.filesDir))
+        termuxBridge = TermuxCommandBridge(
+            context = app,
+            http = http,
+            tokenProvider = { settings.readSecret("termux_bridge_token") },
+        )
+        projects = ProjectWorkspaceStore(File(advDir, "projects.json"), advancedFiles)
+        codingEngine = CodingSessionEngine(projects, advancedFiles)
+        github = GitHubClient(
+            http = http,
+            tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },
+        )
+        multiAgent = MultiAgentCoordinator(File(advDir, "multi_agent.json"))
+        scopedMemory = ScopedMemoryStore(File(advDir, "scoped_memory.json"))
+        audit = AuditLogStore(File(advDir, "audit_log.json"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

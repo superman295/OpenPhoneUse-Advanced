@@ -68,6 +68,8 @@ fun DrawerContent(
     /** The board's "루틴 n" tool button; [routinesOn] is how many are switched on. */
     onRoutines: (() -> Unit)? = null,
     routinesOn: Int = 0,
+    /** Opens the OpenPhoneUse Advanced Hub (Projects, Termux, Background, Agents, GitHub, Memory, Security). */
+    onAdvancedHub: (() -> Unit)? = null,
 ) {
     val c = pu
     var confirmDelete by remember { mutableStateOf<Conversation?>(null) }
@@ -114,6 +116,25 @@ fun DrawerContent(
             ) {
                 Text(tr("Routines", "루틴"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                 Text("$routinesOn", fontSize = 13.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
+            }
+        }
+
+        if (onAdvancedHub != null) {
+            val hubShape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(hubShape)
+                    .background(c.sunken)
+                    .border(1.dp, c.line, hubShape)
+                    .clickable(role = Role.Button, onClick = onAdvancedHub)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Advanced Hub", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text("1.0", fontSize = 12.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
             }
         }
 
