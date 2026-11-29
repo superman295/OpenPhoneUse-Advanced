@@ -90,7 +90,7 @@ internal class TermuxModule(
     }
 
     private suspend fun authorized(command: String): Boolean {
-        val risk = TermuxSafety.risk(command) ?: return true
+        val risk = TermuxSafety.risk(command) ?: RiskCategory.CHANGE
         return gate.confirm(risk, "Run in Termux: ${clip(command)}")
     }
 

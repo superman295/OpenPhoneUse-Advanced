@@ -25,12 +25,14 @@ internal class GitHubModule(private val github: GitHubClient?, private val gate:
                 "github_list_repos" -> ok(gh.repos(args.int("limit") ?: 30))
                 "github_read_file" -> ok(limit(gh.getFile(args.requireStr("repo"), args.requireStr("path"), args.str("ref"))))
                 "github_write_file" -> {
-                    val summary = "Write ${args.requireStr("path")} in ${args.requireStr("repo")}: ${args.requireStr("message")}"
+                    val repo = args.requireStr("repo")
+                    val path = args.requireStr("path")
+                    val content = args.requireStr("content")
+                    val message = args.requireStr("message")
+                    val branch = args.str("branch") ?: "(repository default branch)"
+                    val summary = "Write file in GitHub\nrepo: $repo\nbranch: $branch\npath: $path\ncommit: $message\ncontent preview:\n${clip(content)}"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(
-                        gh.putFile(
-                            args.requireStr("repo"), args.requireStr("path"), args.requireStr("content"), args.requireStr("message"),
-                            branch = args.str("branch"), sha = args.str("sha"),
-                        ),
+                        gh.putFile(repo, path, content, message, branch = args.str("branch"), sha = args.str("sha")),
                     )
                 }
                 "github_create_branch" -> {
@@ -38,14 +40,22 @@ internal class GitHubModule(private val github: GitHubClient?, private val gate:
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(gh.createBranch(args.requireStr("repo"), args.requireStr("branch"), args.str("from") ?: "main"))
                 }
                 "github_create_pr" -> {
-                    val summary = "Create pull request in ${args.requireStr("repo")}: ${args.requireStr("title")}"
+                    val repo = args.requireStr("repo")
+                    val title = args.requireStr("title")
+                    val head = args.requireStr("head")
+                    val base = args.str("base") ?: "main"
+                    val body = args.str("body") ?: ""
+                    val summary = "Create pull request\nrepo: $repo\nhead: $head\nbase: $base\ntitle: $title\nbody preview:\n${clip(body, 1200)}"
                     if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(
-                        gh.createPr(args.requireStr("repo"), args.requireStr("title"), args.requireStr("head"), args.str("base") ?: "main", args.str("body") ?: ""),
+                        gh.createPr(repo, title, head, base, body),
                     )
                 }
                 "github_dispatch_workflow" -> {
-                    val summary = "Run workflow ${args.requireStr("workflow")} in ${args.requireStr("repo")}"
-                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(gh.dispatchWorkflow(args.requireStr("repo"), args.requireStr("workflow"), args.str("ref") ?: "main"))
+                    val repo = args.requireStr("repo")
+                    val workflow = args.requireStr("workflow")
+                    val ref = args.str("ref") ?: "main"
+                    val summary = "Run GitHub Actions workflow\nrepo: $repo\nworkflow: $workflow\nref: $ref"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(gh.dispatchWorkflow(repo, workflow, ref))
                 }
                 "github_workflow_runs" -> ok(gh.workflowRuns(args.requireStr("repo"), args.int("limit") ?: 10))
                 "github_workflow_log" -> ok(limit(gh.runLogs(args.requireStr("repo"), args.requireStr("run_id"))))
@@ -62,6 +72,7 @@ internal class GitHubModule(private val github: GitHubClient?, private val gate:
     private fun declined() = ToolResult("DECLINED by user", null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
     private fun limit(text: String) = if (text.length <= 24000) text else text.take(24000) + "\n… truncated"
+    private fun clip(text: String, max: Int = 2000) = if (text.length <= max) text else text.take(max) + "\n… truncated ${text.length - max} characters"
 
     companion object {
         private val repo = prop("string", "Repository as owner/name.")

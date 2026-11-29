@@ -50,7 +50,20 @@ internal class DevFileModule(private val files: AdvancedFileTools?, private val 
                     ),
                 )
                 "diff_files" -> ok(tools.diffFiles(args.requireStr("left"), args.requireStr("right"), args.int("context") ?: 3))
-                "apply_patch" -> ok(tools.applyPatch(args.requireStr("patch")))
+                "apply_patch" -> {
+                    val patch = args.requireStr("patch")
+                    val deletions = deletedPatchTargets(patch)
+                    if (deletions.isNotEmpty()) {
+                        val summary = "Apply patch that deletes files:\n" + deletions.joinToString("\n")
+                        if (!gate.confirm(RiskCategory.DELETE, summary)) {
+                            ToolResult("DECLINED by user", null, null, null)
+                        } else {
+                            ok(tools.applyPatch(patch))
+                        }
+                    } else {
+                        ok(tools.applyPatch(patch))
+                    }
+                }
                 "zip_files" -> ok(tools.zipPaths(strings(args, "paths"), args.requireStr("target")))
                 "unzip_file" -> ok(tools.unzipArchive(args.requireStr("archive"), args.requireStr("target_dir")))
                 "backup_files" -> ok(tools.backup(strings(args, "paths")))
@@ -80,6 +93,17 @@ internal class DevFileModule(private val files: AdvancedFileTools?, private val 
             val path = row.str("path") ?: throw IllegalArgumentException("files[].path required")
             val content = row.str("content") ?: throw IllegalArgumentException("files[].content required")
             tools.writeText(path, content, backup = true)
+        }
+    }
+
+    private fun deletedPatchTargets(patch: String): List<String> {
+        val lines = patch.lines()
+        return lines.indices.mapNotNull { i ->
+            if (lines[i].startsWith("+++ /dev/null") && i > 0 && lines[i - 1].startsWith("--- ")) {
+                lines[i - 1].removePrefix("--- ").trim().removePrefix("a/")
+            } else {
+                null
+            }
         }
     }
 
