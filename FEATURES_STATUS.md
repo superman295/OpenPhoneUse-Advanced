@@ -43,11 +43,11 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | IDE profissional completo | **Não implementado** |
 | Sistema de plugins/extensões | **Parcial**; plugins JSON declarativos instaláveis, ativáveis/removíveis e auditados estão implementados com ferramentas dinâmicas executadas via Termux, escaping de entrada e confirmações. Não há assinatura de plugins, sandbox forte, permissões granulares por plugin nem API Kotlin/Java de extensão |
 | IA local/offline | **Não implementado** |
-| Memória semântica/episódica/procedural de longo prazo | **Não implementado** |
+| Memória semântica/episódica/procedural de longo prazo | **Parcial**; recuperação de memória escopada usa vetores hashing locais offline (256 dimensões) combinados a palavras-chave. Não são embeddings neurais/transformer, não há memória episódica/procedural completa nem indexação vetorial persistente de código |
 | Módulo Minecraft Developer completo | **Parcial** apenas scaffold/empacotamento Bedrock simples |
 | Voz/multimodal avançado | **Parcial** somente capacidades herdadas; escopo 2.0 não implementado |
 | Geração profissional de documentos | **Parcial**; geração real de Markdown, HTML, DOCX mínimo e PDF textual simples integrada ao agente. Ainda não há templates avançados, editor visual, imagens embutidas ou layout profissional completo |
-| API autenticada, webhooks e painel web | **Não implementado** |
+| API autenticada, webhooks e painel web | **Parcial**; API HTTP local autenticada em loopback implementada com painel HTML, `/api/status`, `/api/tasks` e webhook autenticado `POST /api/webhooks/agent` que enfileira tarefas HEADLESS reais. Não há TLS, exposição remota embutida, webhooks de saída nem painel visual completo de agentes/logs |
 | Automações persistentes avançadas | **Parcial** pela base de rotinas/background; escopo avançado não implementado |
 | Controle de custo/performance por modelo | **Parcial**; limites de tokens, modo rápido/raciocínio e orçamento opcional por agente com taxas configuráveis existem, mas não há catálogo automático de preços nem painel consolidado |
 | Interface reorganizada PT-BR/EN | **Parcial**; infraestrutura de idioma ganhou português e o hub avançado principal foi traduzido, mas a interface original e todas as mensagens dinâmicas ainda não estão totalmente PT-BR/EN |
@@ -70,7 +70,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 - `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.
 - `:app:assembleDebug`: aprovado após os incrementos multiagente/i18n/status.
 - Testes completos da `main` antes das correções: aprovados.
-- Ainda não validado nesta branch: APK release, emulador/dispositivo físico Galaxy A54/Termux e execução real contra APIs/provedores configurados.
+- APK release assinado v2.0.0-alpha4 compilado nesta branch. Ainda não validado: emulador/dispositivo físico Galaxy A54/Termux e execução real contra APIs/provedores/SSH/ADB configurados pelo usuário.
 
 ## Próximos passos técnicos recomendados
 
