@@ -31,17 +31,30 @@ class AdvancedFileTools(
     fun readText(path: String, offset: Int = 0, maxChars: Int = DEFAULT_READ_CHARS, lineNumbers: Boolean = true): String {
         if (offset < 0) throw FileToolException("offset must not be negative")
         val f = existingFile(path)
-        val text = decodeFile(f, maxChars + offset + 1)
-        val lines = text.lines()
-        val page = lines.drop(offset).take(maxChars.coerceAtMost(MAX_LINES_PER_READ))
-        if (page.isEmpty()) return "(no more: ${lines.size} lines)"
+        val maxLines = maxChars.coerceIn(1, MAX_LINES_PER_READ)
+        val page = ArrayList<String>()
+        var index = 0
+        var hasMore = false
+        f.bufferedReader(Charsets.UTF_8).use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (index >= offset) {
+                    if (page.size < maxLines) {
+                        page += line
+                    } else {
+                        hasMore = true
+                        break
+                    }
+                }
+                index++
+            }
+        }
+        if (page.isEmpty()) return if (offset == 0 && index == 0) "(empty)" else "(no more lines)"
         val body = page.mapIndexed { i, line ->
             if (lineNumbers) "${offset + i + 1}: $line" else line
         }.joinToString("\n")
         val end = offset + page.size
-        val suffix = if (end < lines.size) "\n… ${lines.size - end} more lines, next offset=$end" else ""
-        val truncated = if (f.length() > TextDecoding.bytesFor(maxChars + offset + 1)) "\n… file may be truncated by byte cap" else ""
-        return body + suffix + truncated
+        return body + if (hasMore) "\n… more lines, next offset=$end" else ""
     }
 
     fun readMany(paths: List<String>, maxCharsEach: Int = DEFAULT_READ_CHARS): String {
@@ -68,7 +81,7 @@ class AdvancedFileTools(
         if (replacements.isEmpty()) throw FileToolException("replacements is empty")
         if (replacements.any { it.first.isEmpty() }) throw FileToolException("old text must not be empty")
         val f = existingFile(path)
-        var text = decodeFile(f, MAX_FILE_CHARS)
+        var text = readFullText(f)
         val changed = ArrayList<String>()
         for ((old, new) in replacements) {
             val count = text.split(old, ignoreCase = false).size - 1
@@ -193,8 +206,8 @@ class AdvancedFileTools(
         val dest = resolve(target)
         if (isInBackup(dest)) throw FileToolException("cannot restore into the backup folder")
         if (dest.exists()) backupFiles(listOf(dest))
-        deleteTree(dest)
-        copyTree(src, dest)
+        deleteTree(dest, preserveTopLevel = setOf(".git"))
+        copyTree(src, dest, copyAll = true)
         return "restored ${display(src)} -> ${display(dest)}"
     }
 
@@ -242,13 +255,18 @@ class AdvancedFileTools(
             } catch (e: Exception) {
                 "invalid JSON in ${display(f)}: ${e.message}"
             }
-            "xml" -> try {
-                val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                factory.newDocumentBuilder().parse(f)
-                "valid XML: ${display(f)}"
-            } catch (e: Exception) {
-                "invalid XML in ${display(f)}: ${e.message}"
+            "xml" -> {
+                if (Regex("<!DOCTYPE", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+                    "invalid XML in ${display(f)}: DOCTYPE is not accepted"
+                } else try {
+                    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                    factory.isExpandEntityReferences = false
+                    runCatching { factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+                    factory.newDocumentBuilder().parse(org.xml.sax.InputSource(java.io.StringReader(text)))
+                    "valid XML: ${display(f)}"
+                } catch (e: Exception) {
+                    "invalid XML in ${display(f)}: ${e.message}"
+                }
             }
             "kt", "kts", "java", "js", "ts", "c", "cpp", "h", "hpp" -> validateBrackets(text, display(f))
             "py" -> validatePythonShape(text, display(f))
@@ -256,7 +274,7 @@ class AdvancedFileTools(
         }
     }
 
-    /** Applies a unified diff. Existing files are backed up before the first write. */
+    /** Applies a unified diff atomically for patch-match failures. Existing files are backed up before the first write. */
     fun applyPatch(patchText: String): String {
         val patches = parseUnifiedPatch(patchText)
         if (patches.isEmpty()) throw FileToolException("no file patches found")
@@ -264,7 +282,7 @@ class AdvancedFileTools(
             val rel = p.newPath ?: p.oldPath ?: return@mapNotNull null
             resolve(rel).takeIf { it.exists() }
         }
-        if (affected.isNotEmpty()) backupFiles(affected)
+        val pending = ArrayList<PendingPatch>()
         val done = ArrayList<String>()
         for (patch in patches) {
             val targetRel = patch.newPath ?: patch.oldPath ?: throw FileToolException("patch has no target path")
@@ -272,15 +290,23 @@ class AdvancedFileTools(
             if (isInBackup(target)) throw FileToolException("patch cannot write into the backup folder")
             if (patch.newPath == null) {
                 if (!target.exists()) throw FileToolException("delete target not found: $targetRel")
-                deleteTree(target)
+                pending += PendingPatch(target, null)
                 done += "deleted $targetRel"
                 continue
             }
-            val oldLines = if (target.exists()) decodeFile(target, MAX_FILE_CHARS).split('\n').dropTrailingEmpty() else emptyList()
+            val oldLines = if (target.exists()) readFullText(target).split('\n').dropTrailingEmpty() else emptyList()
             val newLines = applyHunks(oldLines, patch.hunks, targetRel)
-            target.parentFile?.mkdirs()
-            target.writeText(newLines.joinToString("\n"), Charsets.UTF_8)
+            pending += PendingPatch(target, newLines)
             done += (if (patch.oldPath == null) "created " else "updated ") + targetRel
+        }
+        if (affected.isNotEmpty()) backupFiles(affected)
+        for (item in pending) {
+            if (item.newLines == null) {
+                deleteTree(item.target)
+            } else {
+                item.target.parentFile?.mkdirs()
+                item.target.writeText(item.newLines.joinToString("\n"), Charsets.UTF_8)
+            }
         }
         return done.joinToString("\n") + if (affected.isNotEmpty()) "\nbackup saved" else ""
     }
@@ -289,6 +315,7 @@ class AdvancedFileTools(
 
     private data class FilePatch(val oldPath: String?, val newPath: String?, val hunks: List<Hunk>)
     private data class Hunk(val oldStart: Int, val lines: List<Pair<Char, String>>)
+    private data class PendingPatch(val target: File, val newLines: List<String>?)
 
     private fun parseUnifiedPatch(text: String): List<FilePatch> {
         val rows = text.split('\n').map { it.removeSuffix("\r") }
@@ -421,33 +448,25 @@ class AdvancedFileTools(
         if (a == b) return "files are identical"
         val max = 1_000
         if (a.size > max || b.size > max) return "files differ; line diff is limited to $max lines per file"
-        val lcs = Array(a.size + 1) { IntArray(b.size + 1) }
-        for (i in a.indices.reversed()) for (j in b.indices.reversed()) {
-            lcs[i][j] = if (a[i] == b[j]) lcs[i + 1][j + 1] + 1 else maxOf(lcs[i + 1][j], lcs[i][j + 1])
-        }
-        val rows = ArrayList<Triple<Char, String, Int>>()
-        var i = 0
-        var j = 0
-        while (i < a.size && j < b.size) {
-            when {
-                a[i] == b[j] -> { rows += Triple(' ', a[i], i + 1); i++; j++ }
-                lcs[i + 1][j] >= lcs[i][j + 1] -> { rows += Triple('-', a[i], i + 1); i++ }
-                else -> { rows += Triple('+', b[j], j + 1); j++ }
-            }
-        }
-        while (i < a.size) { rows += Triple('-', a[i], i + 1); i++ }
-        while (j < b.size) { rows += Triple('+', b[j], j + 1); j++ }
-        val changed = rows.indices.filter { rows[it].first != ' ' }.toSet()
-        val include = sortedSetOf<Int>()
-        for (idx in changed) for (n in idx - context..idx + context) if (n in rows.indices) include += n
+        var prefix = 0
+        while (prefix < minOf(a.size, b.size) && a[prefix] == b[prefix]) prefix++
+        var suffix = 0
+        while (suffix < minOf(a.size - prefix, b.size - prefix) && a[a.size - 1 - suffix] == b[b.size - 1 - suffix]) suffix++
+        val start = (prefix - context).coerceAtLeast(0)
+        val rows = ArrayList<Pair<Char, String>>()
+        for (n in start until prefix) rows += ' ' to a[n]
+        for (n in prefix until a.size - suffix) rows += '-' to a[n]
+        for (n in prefix until b.size - suffix) rows += '+' to b[n]
+        val trailing = minOf(context, suffix)
+        for (n in a.size - suffix until minOf(a.size, a.size - suffix + trailing)) rows += ' ' to a[n]
+        val oldCount = rows.count { it.first != '+' }
+        val newCount = rows.count { it.first != '-' }
+        val oldStart = if (oldCount == 0) prefix else start + 1
+        val newStart = if (newCount == 0) prefix else start + 1
         val out = StringBuilder("--- $nameA\n+++ $nameB\n")
-        var last = -2
-        for (idx in include) {
-            if (idx != last + 1) out.append("@@\n")
-            val row = rows[idx]
-            out.append(row.first).append(row.second).append('\n')
-            last = idx
-        }
+        out.append("@@ -").append(oldStart).append(',').append(oldCount)
+            .append(" +").append(newStart).append(',').append(newCount).append(" @@\n")
+        for ((op, line) in rows) out.append(op).append(line).append('\n')
         return out.toString().trimEnd()
     }
 
@@ -455,6 +474,14 @@ class AdvancedFileTools(
         zip.putNextEntry(ZipEntry(name))
         FileInputStream(f).use { it.copyTo(zip) }
         zip.closeEntry()
+    }
+
+    private fun readFullText(f: File): String {
+        val maxBytes = TextDecoding.bytesFor(MAX_FILE_CHARS) + 8
+        if (f.length() > maxBytes) {
+            throw FileToolException("file is too large to edit safely (${f.length()} bytes); read it in pages and use exact smaller edits")
+        }
+        return decodeFile(f, MAX_FILE_CHARS)
     }
 
     private fun decodeFile(f: File, maxChars: Int): String {
@@ -472,22 +499,28 @@ class AdvancedFileTools(
         return TextDecoding.decode(bytes) ?: throw FileToolException("not a text file: ${display(f)}")
     }
 
-    private fun walkFiles(start: File, block: (File) -> Unit) {
+    private fun walkFiles(start: File, includeHidden: Boolean = false, block: (File) -> Unit) {
         if (start.isFile) {
             if (isInside(start) && !isLink(start)) block(start)
             return
         }
         for (child in safeChildren(start).sortedBy { it.name.lowercase() }) {
-            if (child.name.startsWith(".") && child.name != ".github") continue
+            if (!includeHidden && child.name.startsWith(".") && child.name != ".github") continue
             if (child == backupRoot || child.path.startsWith(backupRoot.path + File.separator)) continue
             if (child.name in SKIP_DIRS) continue
-            if (child.isDirectory && !isLink(child)) walkFiles(child, block)
+            if (child.isDirectory && !isLink(child)) walkFiles(child, includeHidden, block)
             else if (child.isFile && !isLink(child)) block(child)
         }
     }
 
     private fun backupFiles(files: List<File>): File {
-        val stamp = File(backupRoot, stampFormat.format(Instant.ofEpochMilli(now()).atZone(zone)))
+        val base = stampFormat.format(Instant.ofEpochMilli(now()).atZone(zone))
+        var stamp = File(backupRoot, base)
+        var suffix = 1
+        while (stamp.exists()) {
+            stamp = File(backupRoot, "$base-$suffix")
+            suffix++
+        }
         for (src in files.distinct()) {
             if (!isInside(src)) throw FileToolException("cannot back up outside the root")
             val dest = File(stamp, display(src))
@@ -497,13 +530,17 @@ class AdvancedFileTools(
         return stamp
     }
 
-    private fun copyTree(src: File, dest: File) {
+    private fun copyTree(src: File, dest: File, copyAll: Boolean = false) {
         if (src.isFile) {
             dest.parentFile?.mkdirs()
             Files.copy(src.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             return
         }
-        walkFiles(src) { f ->
+        if (copyAll) {
+            copyAllTree(src, dest)
+            return
+        }
+        walkFiles(src, includeHidden = true) { f ->
             val rel = f.path.removePrefix(src.path).trimStart(File.separatorChar)
             val out = File(dest, rel)
             out.parentFile?.mkdirs()
@@ -511,9 +548,30 @@ class AdvancedFileTools(
         }
     }
 
-    private fun deleteTree(target: File) {
+    private fun copyAllTree(src: File, dest: File) {
+        for (child in src.listFiles()?.sortedBy { it.name } ?: emptyList()) {
+            if (isLink(child)) continue
+            val out = File(dest, child.name)
+            if (child.isDirectory) {
+                copyAllTree(child, out)
+            } else if (child.isFile) {
+                out.parentFile?.mkdirs()
+                Files.copy(child.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
+    private fun deleteTree(target: File, preserveTopLevel: Set<String> = emptySet()) {
         if (!target.exists()) return
-        target.walkBottomUp().forEach { it.delete() }
+        if (target.isFile) {
+            target.delete()
+            return
+        }
+        target.listFiles()?.forEach { child ->
+            if (child.name !in preserveTopLevel) {
+                child.walkBottomUp().forEach { it.delete() }
+            }
+        }
     }
 
     private fun resolve(path: String): File {

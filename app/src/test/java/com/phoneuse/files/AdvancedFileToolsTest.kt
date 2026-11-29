@@ -68,4 +68,92 @@ class AdvancedFileToolsTest {
         assertTrue(tools.validate(File(root, "package.json").absolutePath).startsWith("valid JSON"))
         assertTrue(tools.validate(File(root, "src/test.js").absolutePath).contains("valid"))
     }
+    @Test fun readPaginationUsesLinesNotCharacters() {
+        val (root, tools) = fixture()
+        val path = File(root, "lines.txt")
+        path.writeText((1..20).joinToString("\n") { "line-$it" })
+        val first = tools.readText(path.absolutePath, offset = 0, maxChars = 5)
+        val second = tools.readText(path.absolutePath, offset = 5, maxChars = 5)
+        val last = tools.readText(path.absolutePath, offset = 19, maxChars = 5)
+        assertTrue(first.contains("1: line-1"))
+        assertTrue(first.contains("5: line-5"))
+        assertTrue(first.contains("next offset=5"))
+        assertTrue(second.contains("6: line-6"))
+        assertTrue(second.contains("10: line-10"))
+        assertTrue(last.contains("20: line-20"))
+    }
+
+    @Test fun rejectedMultiFilePatchDoesNotWriteEarlierFiles() {
+        val (root, tools) = fixture()
+        val one = File(root, "one.txt")
+        val two = File(root, "two.txt")
+        one.writeText("old-one\n")
+        two.writeText("old-two\n")
+        val patch = """
+            --- a/one.txt
+            +++ b/one.txt
+            @@ -1,1 +1,1 @@
+            -old-one
+            +new-one
+            --- a/two.txt
+            +++ b/two.txt
+            @@ -1,1 +1,1 @@
+            -missing
+            +new-two
+        """.trimIndent()
+        org.junit.Assert.assertThrows(FileToolException::class.java) { tools.applyPatch(patch) }
+        assertEquals("old-one\n", one.readText())
+        assertEquals("old-two\n", two.readText())
+    }
+
+    @Test fun generatedDiffHasApplicableHunkHeader() {
+        val (root, tools) = fixture()
+        val left = File(root, "left.txt")
+        val right = File(root, "right.txt")
+        left.writeText("one\ntwo\nthree\n")
+        right.writeText("one\nTWO\nthree\n")
+        val diff = tools.diffFiles(left.absolutePath, right.absolutePath)
+        assertTrue(diff.contains(Regex("""@@ -\d+,\d+ \+\d+,\d+ @@""")))
+        assertTrue(diff.contains("-two"))
+        assertTrue(diff.contains("+TWO"))
+    }
+
+    @Test fun xmlValidationAcceptsWellFormedXmlWithoutDoctype() {
+        val (root, tools) = fixture()
+        val xml = File(root, "valid.xml")
+        xml.writeText("<root><child attr=\"x\">ok</child></root>")
+        assertTrue(tools.validate(xml.absolutePath).startsWith("valid XML"))
+    }
+
+    @Test fun restorePreservesGitMetadataAndRestoresHiddenFiles() {
+        val (root, tools) = fixture()
+        val project = File(root, "project")
+        project.mkdirs()
+        File(project, ".git").mkdirs()
+        File(project, ".gitignore").writeText("build/\n")
+        File(project, "visible.txt").writeText("before\n")
+        tools.backup(listOf(project.absolutePath))
+        File(project, ".gitignore").writeText("changed\n")
+        File(project, "visible.txt").writeText("changed\n")
+        File(project, ".git/HEAD").writeText("ref: refs/heads/work\n")
+        val backupRoot = File(root, ".OpenPhoneUseBackups")
+        val stamp = backupRoot.listFiles()!!.minByOrNull { it.name }!!
+        val backupProject = File(stamp, "project")
+        assertTrue(File(backupProject, ".gitignore").exists())
+        tools.restore(backupProject.absolutePath, project.absolutePath)
+        assertEquals("build/\n", File(project, ".gitignore").readText())
+        assertEquals("before\n", File(project, "visible.txt").readText())
+        assertEquals("ref: refs/heads/work\n", File(project, ".git/HEAD").readText())
+    }
+
+    @Test fun exactEditRejectsOversizedFileInsteadOfTruncatingIt() {
+        val (root, tools) = fixture()
+        val path = File(root, "large.txt")
+        java.io.RandomAccessFile(path, "rw").use { it.setLength(8_000_009) }
+        val error = org.junit.Assert.assertThrows(FileToolException::class.java) {
+            tools.replaceText(path.absolutePath, listOf("x" to "y"))
+        }
+        assertTrue(error.message.orEmpty().contains("too large"))
+    }
+
 }
