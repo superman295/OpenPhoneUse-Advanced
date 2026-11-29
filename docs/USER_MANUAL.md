@@ -1,0 +1,36 @@
+# Manual de Utilização — OpenPhoneUse Advanced 1.0
+
+## 1. Instalação no Samsung Galaxy A54 (Android 17, ARM64)
+1. Baixe `OpenPhoneUse-Advanced-v1.0.0-release.apk` na página de **Releases** do GitHub.
+2. Instale o APK no aparelho (habilite *Instalar apps desconhecidos* se solicitado).
+   - O identificador é `com.phoneuse.advanced`, portanto ele **coexiste** com o OpenPhoneUse original (`com.phoneuse`) sem sobrescrever seus dados.
+3. Abra o app, configure seu provedor de IA (OpenAI, Anthropic, Google Gemini, OpenRouter ou OpenAI-compatible) em **Configurações**.
+4. Se desejar automação visual de tela, ative o serviço de acessibilidade **OpenPhoneUse Advanced** em *Configurações do Android -> Acessibilidade*.
+
+## 2. Configurando a Ponte Direta e o Servidor MCP no Termux (Sem Root)
+No Termux, execute:
+```bash
+pkg update && pkg install -y git python
+git clone https://github.com/superman295/OpenPhoneUse-Advanced.git
+cd OpenPhoneUse-Advanced/termux-mcp-server
+bash install.sh
+```
+O instalador habilita `allow-external-apps = true` no `~/.termux/termux.properties`, gera um token seguro em `~/.openphoneuse-mcp/token` (`chmod 600`) e instala o comando `termux-mcp`.
+
+Para iniciar o servidor local (escuta apenas em `127.0.0.1:18765`):
+```bash
+termux-mcp
+```
+No app **OpenPhoneUse Advanced**:
+1. Abra o menu lateral -> **Advanced Hub** -> aba **Termux**.
+2. Cole o Bearer Token exibido pelo instalador e toque em **Save & Test**.
+3. Opcionalmente, adicione `http://127.0.0.1:18765/mcp` em **Configurações -> Conectores (MCP)** com o mesmo token.
+
+## 3. Usando as Abas do Advanced Hub
+- **Projects**: crie/importe projetos locais ou gere a estrutura inicial de um add-on de **Minecraft Bedrock** (`behavior_pack` + `resource_pack` + Script API) e empacote em `.mcaddon`.
+- **Termux**: verifique permissões/conexão e execute comandos diretamente sem tocar na interface visual.
+- **Background**: enfileire tarefas autônomas `HEADLESS` (funcionam com a tela desligada) ou `UI_DEPENDENT` (aguardam tela desbloqueada), com pausa, retomada, cancelamento e recuperação automática via WorkManager.
+- **Agents**: alterne entre modo **Multiagente** (7 agentes especialistas com limite de concorrência ajustado para o Galaxy A54) ou **Single-Agent Mode** para economizar tokens/custos.
+- **GitHub**: salve seu Personal Access Token (armazenado no Android Keystore), liste repositórios e deixe o agente disparar compilações na nuvem via GitHub Actions, ler logs e baixar artefatos.
+- **Memory**: gerencie memórias por escopo (`GLOBAL`, `PROJECT`, `DECISION`, `SOLVED_ISSUE`) com recuperação seletiva.
+- **Security**: acompanhe a trilha de auditoria com redação automática de segredos e proteção contra prompt injection.

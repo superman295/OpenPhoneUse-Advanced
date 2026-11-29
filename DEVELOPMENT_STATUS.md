@@ -1,50 +1,21 @@
-# OpenPhoneUse Advanced 1.0 — Development Status
+# DEVELOPMENT_STATUS.md — OpenPhoneUse Advanced 1.0
 
-**Repository**: `superman295/OpenPhoneUse-Advanced`
-**Upstream Base**: `joungminsung/OpenPhoneUse` (`v0.0.8` + `main` commit `54a3ef0`, MIT License preserved)
-**Application ID**: `com.phoneuse.advanced` (coexists side-by-side with `com.phoneuse`)
-**Target Device**: Samsung Galaxy A54 ARM64, Android 17 + Termux (no root)
+## Resumo do Projeto
+- **Repositório**: `https://github.com/superman295/OpenPhoneUse-Advanced`
+- **Base upstream**: `joungminsung/OpenPhoneUse` (`v0.0.8` / commit `54a3ef0`, licença MIT preservada)
+- **Identidade**: `applicationId = com.phoneuse.advanced`, `versionName = "1.0.0"`, `versionCode = 100`
+- **Status Geral**: **Fases 1 a 9 concluídas** (pronto para instalação e testes em dispositivo físico Galaxy A54 ARM64)
 
----
+## Progresso por Fase
+- [x] **Fase 1** — Auditoria completa do upstream, criação do repositório separado, validação do build base e CI.
+- [x] **Fase 2** — Ponte direta Termux (`TermuxCommandBridge`, `TermuxResultReceiver`, `TermuxRiskClassifier`, `TermuxModule`) e sistema avançado de arquivos (`AdvancedFileTools`, `AdvancedFileModule`).
+- [x] **Fase 3** — Cliente MCP universal (Streamable HTTP, fallback SSE legado, localhost autenticado, timeout/headers, preset Termux) e servidor MCP Python para Termux (`termux-mcp-server/`).
+- [x] **Fase 4** — Ambiente autônomo de programação (`CodingSessionEngine` com loop guard e gate de verificação), workspace de projetos (`ProjectWorkspaceStore`) e suporte a Minecraft Bedrock (`.mcaddon`).
+- [x] **Fase 5** — Integração completa GitHub REST API v3 & GitHub Actions (`GitHubClient`, `GitHubModule`).
+- [x] **Fase 6** — Execução persistente em segundo plano (`AutonomousTaskService`, `BackgroundTaskWorker`, `BackgroundTaskStore`, `BackgroundTaskModule`) com separação `HEADLESS` vs `UI_DEPENDENT`, checkpoints e recuperação após crash/rede.
+- [x] **Fase 7** — Arquitetura multiagente (7 especialistas, modo agente único, concorrência limitada para Galaxy A54, locks por arquivo, mutex visual) e memória por escopo (`ScopedMemoryStore`).
+- [x] **Fase 8** — Integração end-to-end em `AppGraph`, `AgentRunner` e `MainActivity`, hub UI em Jetpack Compose (`AdvancedHubScreen` com 7 abas reais), `SecretRedactor`, `PromptInjectionGuard` e `AuditLogStore`.
+- [x] **Fase 9** — Suite completa de testes (1.592 testes Kotlin + 3 testes Python, 0 falhas), APK Release assinado (6.2 MB, R8 + `apksigner verify`), documentação técnica, manual, changelog, relatório de testes e Release v1.0.0 no GitHub.
 
-## Phase 1 — Audit, Fork Setup, Base Build & CI (Completed)
-
-### Upstream Audit Summary
-- **Stack**: Kotlin 2.4.21, AGP 9.5.1, Gradle 9.9.1, Jetpack Compose (BOM 2026.09.00), OkHttp 5.5.1, Kotlinx Serialization 1.13.0, DataStore, WorkManager 2.12.0, Jetpack Glance, SQLite FTS, Anthropic Java SDK 3.8.0.
-- **SDK**: `compileSdk = 37`, `targetSdk = 36`, `minSdk = 30`.
-- **Existing Strengths (Preserved)**:
-  - `agent/AgentLoop` + `ToolRegistry` + `ToolExecutor` (Set-of-Mark vision + accessibility tree, speculative execution, `RiskGuard`, `ConfirmPolicyGate`, taint tracking).
-  - `model/` + `app/ModelProviders`: ChatGPT plan sign-in, OpenAI API, Claude, Grok, Gemini, and OpenAI-compatible endpoints.
-  - `mcp/`: Streamable HTTP (2025-06-18) client + OAuth (`McpClient`, `McpRegistry`, `McpOAuth`).
-  - `security/SecretBox`: Android Keystore encryption for secrets.
-  - `memory/SqliteMemoryStore`: SQLite FTS memory store.
-  - 1,351+ JVM unit tests passing cleanly.
-- **Identified Gaps (To Implement)**:
-  1. No Termux bridge (`RUN_COMMAND` / localhost HTTP bridge) or process/terminal manager.
-  2. `FileTools` lacks read/write/edit/multi-edit, regex/content search, diff/patch, zip/unzip, project analysis, backup/restore, syntax validation, and SAF root registry.
-  3. `McpClient` / `Connectors` blocks `http://localhost` / `127.0.0.1`, lacks legacy SSE transport, per-server timeouts/headers, auto-reconnect, and has no Termux MCP Server.
-  4. No autonomous coding environment, project workspace, or Minecraft Bedrock `.mcaddon`/native `.so` tooling.
-  5. No GitHub API client or Actions workflow/artifact tools.
-  6. No persistent foreground service + WorkManager background task queue with checkpoints and crash recovery.
-  7. No configurable multi-agent orchestration (7 roles + file locks + device control mutex + single-agent toggle).
-  8. No scoped memory (global/project/agent), decision/issue logs, code symbol index, or selective context retrieval.
-  9. No unified Advanced Workspace UI Hub.
-
-### Base Validation
-- `./gradlew testDebugUnitTest assembleDebug` passed on unmodified upstream (`BUILD SUCCESSFUL`).
-- Distinct `applicationId = "com.phoneuse.advanced"` configured for side-by-side install; `FileProvider` uses `${applicationId}.attachments` and OAuth uses loopback `127.0.0.1`, ensuring full auth compatibility.
-- CI workflow updated to run unit tests, debug/release lint, and upload `OpenPhoneUse-Advanced-debug-apk`.
-
----
-
-## Implementation Progress
-
-- [x] **Phase 1**: Audit, fork setup, base build validation, `DEVELOPMENT_STATUS.md`
-- [ ] **Phase 2**: Termux direct bridge + Advanced file system tools
-- [ ] **Phase 3**: Universal MCP client upgrade (localhost, legacy SSE, reconnect, timeouts) + Termux MCP Server (`termux-mcp-server/`)
-- [ ] **Phase 4**: Autonomous coding environment + Project workspace (incl. Minecraft Bedrock `.mcaddon`/`.so`)
-- [ ] **Phase 5**: Full GitHub integration + Cloud compilation (Actions)
-- [ ] **Phase 6**: Persistent autonomous background execution (`ForegroundService` + `WorkManager` + checkpoints)
-- [ ] **Phase 7**: Multi-agent orchestration (7 roles) + Advanced scoped memory & selective context
-- [ ] **Phase 8**: Advanced Workspace UI Hub, provider controls, security/audit & Android optimization
-- [ ] **Phase 9**: Full testing, signed APK build, GitHub release, documentation & test report
+## Próximos Passos no Dispositivo Físico (Galaxy A54 / Android 17)
+Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneUse-Advanced-v1.0.0-release.apk`, executar `termux-mcp-server/install.sh` no Termux e validar os fluxos que exigem hardware real.
