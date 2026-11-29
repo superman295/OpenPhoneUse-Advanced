@@ -65,7 +65,7 @@ class TermuxBridge(private val context: Context) {
 
     fun availability(): String = when {
         !installed() -> "Termux is not installed. Install Termux, open it once, then grant OpenPhoneUse the Run Command permission."
-        !permissionGranted() -> "Termux Run Command permission is not granted. Open Termux once and grant the permission when Android asks."
+        !permissionGranted() -> "Termux Run Command permission is not granted. Android does not show a runtime prompt for it: open Android Settings > Apps > OpenPhoneUse Advanced > Permissions > Additional permissions and enable Run commands in Termux environment. Open Termux once and set allow-external-apps=true in ~/.termux/termux.properties."
         else -> "ready"
     }
 
