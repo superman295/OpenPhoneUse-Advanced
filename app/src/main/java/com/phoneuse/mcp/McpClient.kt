@@ -60,6 +60,8 @@ class McpClient(
     private val clientVersion: String = "1.0",
     listTimeoutMs: Long = LIST_TIMEOUT_MS,
     callTimeoutMs: Long = CALL_TIMEOUT_MS,
+    private val transport: String = "auto",
+    private val customHeaders: Map<String, String> = emptyMap(),
 ) {
     /** initialize, tools/list and session DELETE: short; tools/call may run longer. Both share [http]'s pool. */
     private val listHttp = http.newBuilder().callTimeout(listTimeoutMs, TimeUnit.MILLISECONDS).build()
@@ -71,6 +73,9 @@ class McpClient(
     @Volatile private var sessionId: String? = null
 
     @Volatile private var initialized = false
+
+    /** Resolved POST endpoint for legacy SSE MCP servers (null when using Streamable HTTP). */
+    @Volatile private var legacyPostUrl: String? = null
 
     suspend fun listTools(limit: Int = McpRegistry.MAX_TOOLS_PER_SERVER): List<McpTool> {
         val tools = ArrayList<McpTool>()
@@ -111,6 +116,7 @@ class McpClient(
     fun reset() {
         sessionId = null
         initialized = false
+        legacyPostUrl = null
     }
 
     /** Ends the session on the server (HTTP DELETE with its id), best effort; the client may be reused afterwards. */
@@ -131,6 +137,7 @@ class McpClient(
     private suspend fun ensureInitialized() = initLock.withLock {
         if (initialized) return@withLock
         sessionId = null
+        legacyPostUrl = null
         val params = buildJsonObject {
             put("protocolVersion", PROTOCOL_VERSION)
             putJsonObject("capabilities") {}
@@ -139,13 +146,62 @@ class McpClient(
                 put("version", clientVersion)
             }
         }
-        val (result, session) = post(rpc("initialize", params, ids.incrementAndGet()), expectReply = true, sessionHeader = null)
+        if (transport == "legacy_sse") {
+            legacyPostUrl = discoverLegacySseEndpoint()
+        }
+        val (result, session) = try {
+            post(rpc("initialize", params, ids.incrementAndGet()), expectReply = true, sessionHeader = null)
+        } catch (e: McpException) {
+            if (transport == "auto" && (e.status == 405 || e.status == 404) && legacyPostUrl == null) {
+                legacyPostUrl = discoverLegacySseEndpoint()
+                post(rpc("initialize", params, ids.incrementAndGet()), expectReply = true, sessionHeader = null)
+            } else {
+                throw e
+            }
+        }
         if (result == null) throw McpException(tr("The MCP server didn't answer initialize", "MCP 서버가 initialize에 답하지 않았어요"))
         // The spec allows only visible ASCII; anything else could not be sent back as a header.
         if (session != null && (session.isEmpty() || session.any { it.code !in 0x21..0x7E })) throw McpException(tr("The MCP server's session id is invalid", "MCP 서버의 세션 id가 올바르지 않아요"))
         sessionId = session
         post(notification("notifications/initialized"), expectReply = false, sessionHeader = session)
         initialized = true
+    }
+
+    /** Discovers the POST messages endpoint from a legacy MCP SSE stream (`event: endpoint`). */
+    private suspend fun discoverLegacySseEndpoint(): String {
+        val builder = Request.Builder().url(url).get().header("Accept", "text/event-stream")
+        customHeaders.forEach { (k, v) -> builder.header(k, v) }
+        token()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }
+        return try {
+            listHttp.callCancellable(builder.build()) { r, active ->
+                if (!r.isSuccessful) throw httpError(r)
+                val source = r.body.source()
+                val parser = SseParser()
+                var total = 0L
+                while (true) {
+                    if (!active()) throw CancellationException("cancelled")
+                    val line = source.readLineCapped(MAX_LINE_BYTES)
+                    total += (line?.length ?: 0) + 1
+                    if (total > MAX_BODY_BYTES) throw TooLargeException(tr("The response is too large", "응답이 너무 커요"))
+                    val event = if (line == null) parser.feed("") else parser.feed(line)
+                    if (event != null && (event.event == "endpoint" || event.data.startsWith("/") || event.data.startsWith("http"))) {
+                        val endpoint = event.data.trim()
+                        val resolved = r.request.url.resolve(endpoint)?.toString()
+                            ?: throw McpException(tr("Invalid legacy SSE endpoint", "잘못된 SSE 엔드포인트예요"))
+                        return@callCancellable resolved
+                    }
+                    if (line == null) throw McpException(tr("Legacy SSE server did not send an endpoint event", "SSE 서버가 endpoint 이벤트를 보내지 않았어요"))
+                }
+                @Suppress("UNREACHABLE_CODE")
+                throw McpException("unreachable")
+            }
+        } catch (e: McpException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw McpException(tr("Couldn't connect to the legacy SSE MCP server", "SSE MCP 서버에 연결할 수 없어요"))
+        }
     }
 
     /** Sends one request; on a 404 for the current session, starts a new session and retries once. */
@@ -177,11 +233,13 @@ class McpClient(
     /** Returns the matching `result` (null when [expectReply] is false) and the response's session id header. */
     private suspend fun post(message: JsonObject, expectReply: Boolean, sessionHeader: String?): Pair<JsonObject?, String?> {
         val method = (message["method"] as? JsonPrimitive)?.content
+        val targetUrl = legacyPostUrl ?: url
         val request = try {
             val builder = Request.Builder()
-                .url(url)
+                .url(targetUrl)
                 .post(message.toString().toRequestBody(JSON_TYPE))
                 .header("Accept", "application/json, text/event-stream")
+            customHeaders.forEach { (k, v) -> builder.header(k, v) }
             sessionHeader?.let { builder.header("Mcp-Session-Id", it) }
             if (method != "initialize") builder.header("MCP-Protocol-Version", PROTOCOL_VERSION)
             token()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }

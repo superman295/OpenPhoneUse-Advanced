@@ -37,7 +37,18 @@ class Connectors(
     val google = GoogleAuth(http, store, now = now)
     private val googleApi = GoogleApi(http, token = { google.accessToken() })
     private val googleTools = GoogleTools(googleApi)
-    val registry = McpRegistry(clientFor = { server -> McpClient(http, server.url, token = { tokenFor(server.id) }) })
+    val registry = McpRegistry(
+        clientFor = { server ->
+            McpClient(
+                http = http,
+                url = server.url,
+                token = { tokenFor(server.id) },
+                callTimeoutMs = server.timeoutMs.coerceIn(5_000L, 600_000L),
+                transport = server.transport,
+                customHeaders = server.customHeaders,
+            )
+        },
+    )
 
     /** This run's connector tools, or null when none is connected. Servers that do not answer are skipped. */
     suspend fun forRun(): ConnectorTools? {
@@ -51,16 +62,33 @@ class Connectors(
     }
 
     /** Adds a server (by URL, optionally a pasted bearer token) and checks it answers; returns its tool count. */
-    suspend fun addServer(url: String, token: String?, preset: String? = null, name: String? = null): Pair<McpServer, Int> {
+    suspend fun addServer(
+        url: String,
+        token: String?,
+        preset: String? = null,
+        name: String? = null,
+        transport: String = "auto",
+        timeoutMs: Long = McpClient.CALL_TIMEOUT_MS,
+        customHeaders: Map<String, String> = emptyMap(),
+    ): Pair<McpServer, Int> {
         val clean = url.trim()
-        if (!isAllowedUrl(clean)) throw McpException(tr("The address must start with https://", "주소는 https://로 시작해야 해요"))
+        if (!isAllowedUrl(clean)) throw McpException(tr("The address must use https:// (or http://localhost / 127.0.0.1 for local servers)", "주소는 https:// (또는 로컬 서버의 경우 http://localhost / 127.0.0.1)로 시작해야 해요"))
         store.load()
         val taken = store.servers.value.map { it.name }.toSet()
         val base = McpRegistry.part(name ?: preset ?: McpRegistry.serverName(clean), "server").lowercase().take(24)
         var unique = base
         var n = 2
         while (unique in taken) unique = "${base}_${n++}"
-        val server = McpServer(UUID.randomUUID().toString(), unique, clean, preset = preset, token = token?.trim()?.takeIf { it.isNotEmpty() })
+        val server = McpServer(
+            id = UUID.randomUUID().toString(),
+            name = unique,
+            url = clean,
+            preset = preset,
+            token = token?.trim()?.takeIf { it.isNotEmpty() },
+            transport = transport,
+            timeoutMs = timeoutMs.coerceIn(5_000L, 600_000L),
+            customHeaders = customHeaders,
+        )
         store.updateServers { it + server }
         // Anything but "login needed" (a 401) takes the half-added server back out, cancellation included.
         val count = try {
@@ -103,6 +131,31 @@ class Connectors(
     }
 
     suspend fun setEnabled(serverId: String, enabled: Boolean) = store.updateServer(serverId) { it.copy(enabled = enabled) }
+
+    /** Updates an existing server's configuration (name, URL, transport, timeout, token) and resets its cached session. */
+    suspend fun updateServer(
+        serverId: String,
+        name: String? = null,
+        url: String? = null,
+        token: String? = null,
+        keepExistingToken: Boolean = true,
+        transport: String? = null,
+        timeoutMs: Long? = null,
+    ) {
+        if (url != null && !isAllowedUrl(url.trim())) {
+            throw McpException(tr("The address must use https:// (or http://localhost / 127.0.0.1 for local servers)", "주소는 https:// (또는 로컬 서버의 경우 http://localhost / 127.0.0.1)로 시작해야 해요"))
+        }
+        store.updateServer(serverId) { cur ->
+            cur.copy(
+                name = name?.trim()?.takeIf { it.isNotEmpty() }?.let { McpRegistry.part(it, cur.name).lowercase().take(24) } ?: cur.name,
+                url = url?.trim() ?: cur.url,
+                token = if (keepExistingToken && token == null) cur.token else token?.trim()?.takeIf { it.isNotEmpty() },
+                transport = transport ?: cur.transport,
+                timeoutMs = timeoutMs?.coerceIn(5_000L, 600_000L) ?: cur.timeoutMs,
+            )
+        }
+        registry.forget(serverId)?.close()
+    }
 
     /** Removes the server and ends its MCP session (HTTP DELETE, best effort). */
     suspend fun removeServer(serverId: String) {
@@ -198,10 +251,13 @@ class Connectors(
             return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body")
         }
 
-        /** MCP servers are reached over https only (the app allows no cleartext traffic). */
+        /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1, 10.0.2.2) may use http. */
         fun isAllowedUrl(url: String): Boolean {
             val u = url.trim().toHttpUrlOrNull() ?: return false
-            return u.isHttps && u.host.isNotEmpty() && u.username.isEmpty() && u.password.isEmpty()
+            if (u.host.isEmpty() || u.username.isNotEmpty() || u.password.isNotEmpty()) return false
+            if (u.isHttps) return true
+            val host = u.host.lowercase()
+            return u.scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2")
         }
     }
 }

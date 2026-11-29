@@ -97,10 +97,12 @@ class ConnectorsTest {
         assertEquals(before, gate.confirms.size)
     }
 
-    @Test fun urlsMustBeHttps() {
+    @Test fun urlsMustBeHttpsOrLocalLoopback() {
         assertTrue(Connectors.isAllowedUrl("https://mcp.notion.com/mcp"))
         assertTrue(Connectors.isAllowedUrl("  https://example.com:8443/x "))
-        assertFalse(Connectors.isAllowedUrl("http://127.0.0.1:8080/mcp"))
+        assertTrue(Connectors.isAllowedUrl("http://127.0.0.1:8080/mcp"))
+        assertTrue(Connectors.isAllowedUrl("http://localhost:18765/mcp"))
+        assertFalse(Connectors.isAllowedUrl("http://example.com/mcp"))
         assertFalse(Connectors.isAllowedUrl("http://localhost.evil.com/"))
         assertFalse(Connectors.isAllowedUrl("http://127.0.0.1@evil.com/mcp"))
         assertFalse(Connectors.isAllowedUrl("https://user:pw@evil.com/mcp"))
