@@ -19,3 +19,12 @@
 
 ## Próximos Passos no Dispositivo Físico (Galaxy A54 / Android 17)
 Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneUse-Advanced-v1.0.0-release.apk`, executar `termux-mcp-server/install.sh` no Termux e validar os fluxos que exigem hardware real.
+
+
+## Continuação 2.0 — auditoria e correção da base 1.0.0 (29 nov 2026)
+
+- Branch de trabalho: `devin/openphoneuse-advanced-2` a partir de `origin/main`/`v1.0.0`.
+- Auditoria confirmou que a 1.0.0 está substancialmente integrada, mas encontrou lacunas reais: GitHub sem confirmações em escritas, Termux MODIFY sem confirmação, `PromptInjectionGuard` declarado na UI sem aplicação central, exceção plaintext MCP para `10.0.2.2`, multiagente ainda sem ferramenta real de delegação e UI avançada sem PT-BR completo.
+- Correções aplicadas nesta etapa: confirmações GitHub/Termux, sanitização central de saídas de ferramentas, auditoria de execução de ferramentas, restrição MCP loopback e hardening adicional de arquivos/backups/XML/symlinks.
+- `FEATURES_STATUS.md` foi criado como matriz viva e honesta; ele, não este resumo, é a referência de estado por funcionalidade.
+- Compilação Kotlin debug e compilação de testes unitários passaram após as alterações; validação completa ainda está em andamento.

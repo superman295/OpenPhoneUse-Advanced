@@ -8,6 +8,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -142,7 +143,7 @@ class AdvancedFileTools(
         if (oldText.isEmpty()) throw FileToolException("oldText must not be empty")
         if (oldText == newText) throw FileToolException("oldText and newText are identical")
         val f = resolveExistingFile(path)
-        val original = f.readText(StandardCharsets.UTF_8)
+        val original = readBoundedText(f)
         val occurrences = countOccurrences(original, oldText)
         if (occurrences == 0) throw FileToolException("oldText not found in ${display(f)}")
         if (!replaceAll && occurrences > 1) {
@@ -160,7 +161,7 @@ class AdvancedFileTools(
         if (ops.isEmpty()) throw FileToolException("edits list is empty")
         val snapshots = LinkedHashMap<File, String>()
         val targetFiles = ops.map { resolveExistingFile(it.path) }.distinct()
-        for (f in targetFiles) snapshots[f] = f.readText(StandardCharsets.UTF_8)
+        for (f in targetFiles) snapshots[f] = readBoundedText(f)
         val working = LinkedHashMap(snapshots)
         val summary = ArrayList<String>()
         try {
@@ -264,13 +265,13 @@ class AdvancedFileTools(
     fun diffFiles(pathA: String, pathB: String): String {
         val a = resolveExistingFile(pathA)
         val b = resolveExistingFile(pathB)
-        return unifiedDiff(display(a), display(b), a.readLines(StandardCharsets.UTF_8), b.readLines(StandardCharsets.UTF_8))
+        return unifiedDiff(display(a), display(b), readBoundedText(a).lines(), readBoundedText(b).lines())
     }
 
     /** Applies a unified diff patch (`@@ -a,b +c,d @@` hunks) to [path] with backup. */
     fun applyPatch(path: String, unifiedPatch: String, createBackup: Boolean = true): String {
         val f = resolveExistingFile(path)
-        val originalLines = f.readLines(StandardCharsets.UTF_8).toMutableList()
+        val originalLines = readBoundedText(f).lines().toMutableList()
         val patchLines = unifiedPatch.lines()
         val hunks = parseHunks(patchLines)
         if (hunks.isEmpty()) throw FileToolException("no valid unified diff hunks found")
@@ -382,7 +383,7 @@ class AdvancedFileTools(
                     entryPoints += display(f)
                 }
                 "manifest.json" -> {
-                    val txt = runCatching { f.readText(StandardCharsets.UTF_8) }.getOrDefault("")
+                    val txt = if (f.length() > MAX_EDIT_FILE_BYTES) "" else runCatching { f.readText(StandardCharsets.UTF_8) }.getOrDefault("")
                     if (txt.contains("\"format_version\"") && txt.contains("\"modules\"")) {
                         isBedrock = true
                         buildSystems += "Minecraft Bedrock Add-on"
@@ -450,7 +451,7 @@ class AdvancedFileTools(
     /** Validates syntax of JSON, XML, or balanced delimiters for code files. */
     fun validateSyntax(path: String): String {
         val f = resolveExistingFile(path)
-        val text = f.readText(StandardCharsets.UTF_8)
+        val text = readBoundedText(f)
         return when (f.extension.lowercase()) {
             "json", "mcmeta" -> try {
                 json.parseToJsonElement(text)
@@ -461,6 +462,10 @@ class AdvancedFileTools(
             "xml" -> try {
                 val dbf = DocumentBuilderFactory.newInstance()
                 dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                dbf.setFeature("http://xml.org/sax/features/external-general-entities", false)
+                dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                dbf.isXIncludeAware = false
+                dbf.isExpandEntityReferences = false
                 dbf.newDocumentBuilder().parse(text.byteInputStream(StandardCharsets.UTF_8))
                 "OK: valid XML (${display(f)})"
             } catch (e: Exception) {
@@ -475,8 +480,15 @@ class AdvancedFileTools(
     private fun backupSingle(file: File, label: String): String = backupResolved(listOf(file), label)
 
     private fun backupResolved(files: List<File>, label: String): String {
-        val id = "${stampFormat.format(Instant.ofEpochMilli(now()))}-${label.replace(Regex("[^A-Za-z0-9_-]"), "_")}"
-        val dir = File(backupDir, id)
+        val baseId = "${stampFormat.format(Instant.ofEpochMilli(now()))}-${label.replace(Regex("[^A-Za-z0-9_-]"), "_")}"
+        var id = baseId
+        var dir = File(backupDir, id)
+        var suffix = 2
+        while (dir.exists()) {
+            id = "$baseId-$suffix"
+            dir = File(backupDir, id)
+            suffix++
+        }
         dir.mkdirs()
         for (f in files) {
             if (!f.isFile) continue
@@ -526,11 +538,26 @@ class AdvancedFileTools(
         return f.path.replace(File.separatorChar, '/')
     }
 
+
+    /** Reads a text file only when it is small enough for exact in-memory edits; large files must use paged reads. */
+    private fun readBoundedText(f: File): String {
+        if (f.length() > MAX_EDIT_FILE_BYTES) {
+            throw FileToolException("file is too large for exact in-memory editing (${f.length()} bytes); use paged reads and smaller targeted operations")
+        }
+        return f.readText(StandardCharsets.UTF_8)
+    }
+
+    private fun insideRoots(f: File): Boolean {
+        val canon = runCatching { f.canonicalFile }.getOrNull() ?: return false
+        return authorizedRoots.any { root -> canon == root || canon.path.startsWith(root.path + File.separator) }
+    }
+
     private fun walkSourceFiles(dir: File): List<File> {
         val out = ArrayList<File>()
         fun walk(d: File) {
             val children = d.listFiles() ?: return
             for (c in children.sortedBy { it.name.lowercase() }) {
+                if (!insideRoots(c)) continue
                 if (c.isDirectory) {
                     if (c.name in IGNORED_DIRS || c == backupDir) continue
                     walk(c)
@@ -555,6 +582,7 @@ class AdvancedFileTools(
     }
 
     private fun addZipEntry(zos: ZipOutputStream, file: File, entryName: String) {
+        if (!insideRoots(file)) throw FileToolException("blocked archive entry outside authorized roots: ${file.path}")
         zos.putNextEntry(ZipEntry(entryName))
         FileInputStream(file).use { it.copyTo(zos) }
         zos.closeEntry()
@@ -729,6 +757,7 @@ class AdvancedFileTools(
 
     companion object {
         private const val MAX_GREP_FILE_BYTES = 2 * 1024 * 1024L
+        private const val MAX_EDIT_FILE_BYTES = 2 * 1024 * 1024L
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", "__pycache__", ".venv", "venv", ".idea", "dist", ".PhoneUseTrash", ".PhoneUseBackups")
         private val CODE_EXTENSIONS = setOf("kt", "kts", "java", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cc", "rs", "go", "sh")
         private val SYMBOL_REGEX = Regex(

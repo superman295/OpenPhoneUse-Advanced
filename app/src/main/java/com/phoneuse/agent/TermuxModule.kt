@@ -87,7 +87,12 @@ internal class TermuxModule(
                     return ToolResult("DECLINED by user", null, null, null)
                 }
             }
-            CommandRiskLevel.SAFE, CommandRiskLevel.MODIFY -> Unit
+            CommandRiskLevel.MODIFY -> {
+                if (!gate.confirm(RiskCategory.CHANGE, "Termux modifying command: $command")) {
+                    return ToolResult("DECLINED by user", null, null, null)
+                }
+            }
+            CommandRiskLevel.SAFE -> Unit
         }
 
         val result = bridge.execute(

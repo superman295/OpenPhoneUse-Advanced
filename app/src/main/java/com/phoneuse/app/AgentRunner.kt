@@ -562,7 +562,7 @@ class AgentRunner(
                             com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
-                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts")),
+                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },

@@ -93,4 +93,24 @@ class TermuxBridgeTest {
         assertEquals("DECLINED by user", res.output)
         assertEquals(1, gate.confirms.size)
     }
+
+
+    @Test
+    fun termuxModuleAsksConfirmationForModifyingCommand() = runTest {
+        val gate = FakeUserGate().apply { confirmResult = false }
+        val bridge = TermuxCommandBridge(context = null, http = OkHttpClient())
+        val module = TermuxModule(bridge, gate)
+        val dummyContext = object : ToolContext {
+            override val screen = null
+            override suspend fun settled(head: String, afterTool: String?, launched: String?) =
+                com.phoneuse.agent.ToolResult(head, null, null, null)
+        }
+        val res = module.run(
+            "termux_exec",
+            buildJsonObject { put("command", "python3 build.py") },
+            dummyContext,
+        )
+        assertEquals("DECLINED by user", res.output)
+        assertEquals(1, gate.confirms.size)
+    }
 }

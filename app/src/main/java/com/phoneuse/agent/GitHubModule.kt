@@ -2,6 +2,7 @@ package com.phoneuse.agent
 
 import com.phoneuse.github.GitHubClient
 import com.phoneuse.model.ToolSpec
+import com.phoneuse.risk.RiskCategory
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -13,6 +14,7 @@ import java.io.File
 internal class GitHubModule(
     private val client: GitHubClient,
     private val artifactsDir: File,
+    private val gate: UserGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -25,21 +27,23 @@ internal class GitHubModule(
                     else ok(repos.joinToString("\n") { "${it.fullName} [${if (it.isPrivate) "private" else "public"}] (${it.defaultBranch}) ${it.description}" })
                 }
                 "github_create_repo" -> {
-                    val repo = client.createRepo(
-                        name = args.requireStr("name"),
-                        description = args.str("description") ?: "",
-                        isPrivate = args.bool("private") ?: true,
-                    )
-                    ok("Created repo ${repo.fullName}: ${repo.htmlUrl}")
+                    val repoName = args.requireStr("name")
+                    val desc = args.str("description") ?: ""
+                    val private = args.bool("private") ?: true
+                    val summary = "Create GitHub repository\nname: $repoName\nprivate: $private\ndescription: $desc"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else {
+                        val repo = client.createRepo(repoName, desc, private)
+                        ok("Created repo ${repo.fullName}: ${repo.htmlUrl}")
+                    }
                 }
-                "github_create_branch" -> ok(
-                    client.createBranch(
-                        owner = args.requireStr("owner"),
-                        repo = args.requireStr("repo"),
-                        newBranch = args.requireStr("branch"),
-                        fromBranch = args.str("from_branch") ?: "main",
-                    ),
-                )
+                "github_create_branch" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val branch = args.requireStr("branch")
+                    val from = args.str("from_branch") ?: "main"
+                    val summary = "Create GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nfrom: $from"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
+                }
                 "github_get_file" -> {
                     val (sha, content) = client.getFile(
                         owner = args.requireStr("owner"),
@@ -49,17 +53,18 @@ internal class GitHubModule(
                     )
                     ok("sha=$sha\n---\n${content.take(24_000)}")
                 }
-                "github_put_file" -> ok(
-                    client.putFile(
-                        owner = args.requireStr("owner"),
-                        repo = args.requireStr("repo"),
-                        path = args.requireStr("path"),
-                        content = args.requireStr("content"),
-                        message = args.requireStr("message"),
-                        branch = args.str("branch") ?: "main",
-                        sha = args.str("sha"),
-                    ),
-                )
+                "github_put_file" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val path = args.requireStr("path")
+                    val content = args.requireStr("content")
+                    val message = args.requireStr("message")
+                    val branch = args.str("branch") ?: "main"
+                    val summary = "Write GitHub file\nrepo: $owner/$repo\nbranch: $branch\npath: $path\ncommit: $message\ncontent preview:\n${preview(content)}"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(
+                        client.putFile(owner, repo, path, content, message, branch, args.str("sha")),
+                    )
+                }
                 "github_compare" -> ok(
                     client.compareRefs(
                         owner = args.requireStr("owner"),
@@ -68,22 +73,27 @@ internal class GitHubModule(
                         head = args.requireStr("head"),
                     ),
                 )
-                "github_create_pr" -> ok(
-                    client.createPullRequest(
-                        owner = args.requireStr("owner"),
-                        repo = args.requireStr("repo"),
-                        title = args.requireStr("title"),
-                        body = args.str("body") ?: "",
-                        head = args.requireStr("head"),
-                        base = args.str("base") ?: "main",
-                    ),
-                )
+                "github_create_pr" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val title = args.requireStr("title")
+                    val body = args.str("body") ?: ""
+                    val head = args.requireStr("head")
+                    val base = args.str("base") ?: "main"
+                    val summary = "Create GitHub pull request\nrepo: $owner/$repo\nhead: $head\nbase: $base\ntitle: $title\nbody preview:\n${preview(body, 1200)}"
+                    if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(
+                        client.createPullRequest(owner, repo, title, body, head, base),
+                    )
+                }
                 "github_issues" -> {
                     val action = args.str("action") ?: "list"
                     val owner = args.requireStr("owner")
                     val repo = args.requireStr("repo")
                     if (action == "create") {
-                        ok(client.createIssue(owner, repo, args.requireStr("title"), args.str("body") ?: ""))
+                        val title = args.requireStr("title")
+                        val body = args.str("body") ?: ""
+                        val summary = "Create GitHub issue\nrepo: $owner/$repo\ntitle: $title\nbody preview:\n${preview(body, 1200)}"
+                        if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(client.createIssue(owner, repo, title, body))
                     } else {
                         ok(client.listIssues(owner, repo, args.str("state") ?: "open"))
                     }
@@ -93,14 +103,14 @@ internal class GitHubModule(
                     if (runs.isEmpty()) ok("No workflow runs found.")
                     else ok(runs.joinToString("\n") { "run=${it.id} ${it.name} [${it.status}/${it.conclusion ?: "-"}] branch=${it.branch} ${it.htmlUrl}" })
                 }
-                "github_actions_trigger" -> ok(
-                    client.triggerWorkflow(
-                        owner = args.requireStr("owner"),
-                        repo = args.requireStr("repo"),
-                        workflowFile = args.requireStr("workflow_file"),
-                        ref = args.str("ref") ?: "main",
-                    ),
-                )
+                "github_actions_trigger" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val workflow = args.requireStr("workflow_file")
+                    val ref = args.str("ref") ?: "main"
+                    val summary = "Run GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.triggerWorkflow(owner, repo, workflow, ref))
+                }
                 "github_actions_logs" -> {
                     val owner = args.requireStr("owner")
                     val repo = args.requireStr("repo")
@@ -135,7 +145,10 @@ internal class GitHubModule(
     }
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun preview(text: String, max: Int = 1600): String =
+        if (text.length <= max) text else text.take(max) + "\n… truncated ${text.length - max} characters"
 
     companion object {
         private fun boolProp(desc: String) = buildJsonObject {

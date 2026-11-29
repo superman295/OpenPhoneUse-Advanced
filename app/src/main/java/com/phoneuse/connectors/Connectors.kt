@@ -251,13 +251,13 @@ class Connectors(
             return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body")
         }
 
-        /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1, 10.0.2.2) may use http. */
+        /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1) may use http. */
         fun isAllowedUrl(url: String): Boolean {
             val u = url.trim().toHttpUrlOrNull() ?: return false
             if (u.host.isEmpty() || u.username.isNotEmpty() || u.password.isNotEmpty()) return false
             if (u.isHttps) return true
             val host = u.host.lowercase()
-            return u.scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2")
+            return u.scheme == "http" && (host == "127.0.0.1" || host == "localhost")
         }
     }
 }

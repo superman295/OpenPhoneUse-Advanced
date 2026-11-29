@@ -7,6 +7,9 @@ import com.phoneuse.chat.MemoryRef
 import com.phoneuse.files.FileTools
 import com.phoneuse.model.InputItem
 import com.phoneuse.model.ToolSpec
+import com.phoneuse.app.AppGraph
+import com.phoneuse.security.PromptInjectionGuard
+import com.phoneuse.security.SecretRedactor
 import com.phoneuse.phone.ContactAdder
 import com.phoneuse.phone.SmsTool
 import com.phoneuse.risk.RiskCategory
@@ -279,7 +282,9 @@ class ToolExecutor(
             executeInner(call, current).let {
                 // Any output but the user's own answer, a memory tool's echo or the user's own contacts and alarms is text the user did not write.
                 if (call.name !in userText) markThirdParty()
-                it.copy(deviceTool = call.name in DEVICE_TOOLS)
+                val sanitized = PromptInjectionGuard.sanitizeUntrustedOutput(call.name, it.output)
+                auditToolCall(call.name, sanitized)
+                it.copy(output = sanitized, deviceTool = call.name in DEVICE_TOOLS)
             }
         } finally {
             helperCall = false
@@ -322,6 +327,23 @@ class ToolExecutor(
         } catch (e: Exception) {
             error(e.message ?: e.toString())
         }
+
+
+    /** Writes a compact secret-redacted audit event for every real tool execution when the app graph is available. */
+    private suspend fun auditToolCall(name: String, output: String) {
+        val audited = name.startsWith("termux_") || name.startsWith("github_") || name.startsWith("coding_") ||
+            name.startsWith("project_") || name.startsWith("bg_") || name.startsWith("scoped_memory_") ||
+            name.startsWith("mcp_") || name in AUDITED_FILE_TOOLS || name == "agent_list"
+        if (!audited) return
+        runCatching {
+            AppGraph.audit.record(
+                category = "TOOL",
+                action = name,
+                detail = output.take(220),
+                allowed = !output.startsWith("ERROR") && !output.startsWith("DECLINED"),
+            )
+        }
+    }
 
     /** Routes the call to the first module that takes it (a module refuses a tool this run does not offer). */
     private suspend fun dispatch(call: InputItem.FunctionCall, args: JsonObject, current: CompressedScreen?): ToolResult {
@@ -1135,6 +1157,11 @@ class ToolExecutor(
     }
 
     companion object {
+        private val AUDITED_FILE_TOOLS = setOf(
+            "read_file", "read_files", "write_file", "edit_file", "multi_edit", "grep_content", "find_symbols",
+            "diff_files", "apply_patch", "zip_files", "unzip_file", "analyze_project", "backup_files",
+            "restore_backup", "validate_syntax",
+        )
         /** At most this many tags on a marked screenshot; past it they hide the screen they label. */
         private const val MAX_MARKS = 120
 
