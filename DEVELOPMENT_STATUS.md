@@ -27,4 +27,14 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Auditoria confirmou que a 1.0.0 está substancialmente integrada, mas encontrou lacunas reais: GitHub sem confirmações em escritas, Termux MODIFY sem confirmação, `PromptInjectionGuard` declarado na UI sem aplicação central, exceção plaintext MCP para `10.0.2.2`, multiagente ainda sem ferramenta real de delegação e UI avançada sem PT-BR completo.
 - Correções aplicadas nesta etapa: confirmações GitHub/Termux, sanitização central de saídas de ferramentas, auditoria de execução de ferramentas, restrição MCP loopback e hardening adicional de arquivos/backups/XML/symlinks.
 - `FEATURES_STATUS.md` foi criado como matriz viva e honesta; ele, não este resumo, é a referência de estado por funcionalidade.
-- Compilação Kotlin debug e compilação de testes unitários passaram após as alterações; validação completa ainda está em andamento.
+- Compilação Kotlin debug e compilação de testes unitários passaram após as alterações.
+
+## Continuação 2.0 — primeiros incrementos funcionais (29 nov 2026)
+
+- Implementada delegação multiagente real via `agent_delegate`: cada tarefa delegada executa um modelo real, com ferramentas filtradas pelo perfil, limite de passos/tokens, concorrência controlada, locks opcionais por arquivo e auditoria.
+- Perfis agora podem configurar provedor, modelo, instruções e limite de tokens na aba Agents. Overrides de provedor usam credenciais já configuradas; a tela valida os nomes de provedor suportados.
+- Especialistas headless recebem acesso controlado às ferramentas avançadas, Termux, GitHub, background, memória e MCP/conectores. `android_specialist` retorna uma limitação explícita em vez de simular controle visual.
+- Infraestrutura de idiomas ganhou português. O hub avançado recebeu tradução PT-BR/EN dos principais controles e uma nova aba Status com diagnóstico operacional real e recomendações acionáveis.
+- Especialistas não recebem ferramentas recursivas de background/delegação; dessa forma uma subtarefa não pode criar uma nova cadeia autônoma ilimitada.
+- Validação local final destes incrementos: `:app:testDebugUnitTest`, `:app:lintDebug` e `:app:assembleDebug` passaram.
+- Limitações documentadas: memória semântica, SSH/workers, plugins, IA offline, custo em dólar, IDE profissional e delegação visual do especialista Android ainda não estão implementados.

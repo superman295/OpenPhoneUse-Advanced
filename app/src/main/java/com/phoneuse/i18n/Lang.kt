@@ -14,20 +14,25 @@ object Lang {
     @Volatile
     var korean: Boolean = isKorean(Locale.getDefault())
 
+    @Volatile
+    var portuguese: Boolean = isPortuguese(Locale.getDefault())
+
     /** Follows [locales]' first language; called at startup and when the configuration changes. */
     fun update(locales: LocaleList) {
         val locale = locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
         korean = isKorean(locale)
+        portuguese = isPortuguese(locale)
     }
 
     fun isKorean(locale: Locale): Boolean = locale.language == "ko"
+    fun isPortuguese(locale: Locale): Boolean = locale.language == "pt"
 
     /** The language's English name, for instructions to the model. */
-    val name: String get() = if (korean) "Korean" else "English"
+    val name: String get() = if (korean) "Korean" else if (portuguese) "Portuguese" else "English"
 
     /** The language tag the model is told to answer in when the user's own words do not settle it. */
-    val tag: String get() = if (korean) "ko" else "en"
+    val tag: String get() = if (korean) "ko" else if (portuguese) "pt" else "en"
 }
 
-/** [en], or [ko] when the app runs in Korean. */
-fun tr(en: String, ko: String): String = if (Lang.korean) ko else en
+/** [en], [ko] in Korean, or [pt] in Portuguese; existing two-language call sites stay unchanged. */
+fun tr(en: String, ko: String, pt: String = en): String = if (Lang.korean) ko else if (Lang.portuguese) pt else en

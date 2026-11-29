@@ -44,24 +44,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.phoneuse.app.AppGraph
+import com.phoneuse.i18n.tr
 import com.phoneuse.background.AutonomousTaskService
 import com.phoneuse.background.TaskExecutionMode
 import com.phoneuse.github.GitHubClient
 import com.phoneuse.github.GitHubRepoInfo
 import com.phoneuse.memory.MemoryScope
+import com.phoneuse.service.PhoneUseAccessibilityService
 import com.phoneuse.termux.TermuxCommandRequest
 import com.phoneuse.termux.TermuxStatus
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class HubTab(val label: String) {
-    PROJECTS("Projects"),
-    TERMUX("Termux"),
-    BACKGROUND("Background"),
-    AGENTS("Agents"),
-    GITHUB("GitHub"),
-    MEMORY("Memory"),
-    SECURITY("Security"),
+private enum class HubTab(val en: String, val pt: String) {
+    STATUS("Status", "Status"),
+    PROJECTS("Projects", "Projetos"),
+    TERMUX("Termux", "Termux"),
+    BACKGROUND("Background", "Segundo plano"),
+    AGENTS("Agents", "Agentes"),
+    GITHUB("GitHub", "GitHub"),
+    MEMORY("Memory", "Memória"),
+    SECURITY("Security", "Segurança"),
+    ;
+
+    fun label(): String = hubTr(en, pt)
+}
+
+private fun hubTr(en: String, pt: String): String = tr(en, en, pt)
+
+private fun scopeLabel(scope: MemoryScope): String = when (scope) {
+    MemoryScope.GLOBAL -> hubTr("GLOBAL", "GLOBAL")
+    MemoryScope.PROJECT -> hubTr("PROJECT", "PROJETO")
+    MemoryScope.AGENT -> hubTr("AGENT", "AGENTE")
+    MemoryScope.DECISION -> hubTr("DECISION", "DECISÃO")
+    MemoryScope.SOLVED_ISSUE -> hubTr("SOLVED_ISSUE", "PROBLEMA_RESOLVIDO")
 }
 
 /**
@@ -81,9 +97,9 @@ fun AdvancedHubScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("OpenPhoneUse Advanced Hub") },
+                title = { Text(hubTr("OpenPhoneUse Advanced Hub", "Central OpenPhoneUse Advanced")) },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
+                    TextButton(onClick = onBack) { Text(hubTr("Back", "Voltar")) }
                 },
                 actions = {
                     TextButton(onClick = onOpenConnectors) { Text("MCP") }
@@ -101,11 +117,12 @@ fun AdvancedHubScreen(
                     Tab(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
-                        text = { Text(tab.label) },
+                        text = { Text(tab.label()) },
                     )
                 }
             }
             when (tabs[selectedTab]) {
+                HubTab.STATUS -> StatusTab()
                 HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
                 HubTab.TERMUX -> TermuxTab()
                 HubTab.BACKGROUND -> BackgroundTab()
@@ -115,6 +132,100 @@ fun AdvancedHubScreen(
                 HubTab.SECURITY -> SecurityTab()
             }
         }
+    }
+}
+
+
+@Composable
+private fun StatusTab() {
+    val scope = rememberCoroutineScope()
+    val accessibility by PhoneUseAccessibilityService.connected.collectAsState()
+    val servers by AppGraph.connectors.store.servers.collectAsState()
+    val google by AppGraph.connectors.store.google.collectAsState()
+    val tasks by AppGraph.backgroundTasks.tasks.collectAsState()
+    val agents by AppGraph.multiAgent.settings.collectAsState()
+    val memories by AppGraph.scopedMemory.entries.collectAsState()
+    val auditEvents by AppGraph.audit.events.collectAsState()
+    var termux by remember { mutableStateOf<TermuxStatus?>(null) }
+    var modelReady by remember { mutableStateOf<Boolean?>(null) }
+    var githubReady by remember { mutableStateOf<Boolean?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        AppGraph.connectors.store.load()
+        AppGraph.backgroundTasks.load()
+        AppGraph.multiAgent.load()
+        AppGraph.scopedMemory.load()
+        AppGraph.audit.load()
+        termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
+        modelReady = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
+        githubReady = runCatching { !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Operational Status & Diagnostics", "Status operacional e diagnóstico"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        enabled = !refreshing,
+                        onClick = {
+                            refreshing = true
+                            scope.launch {
+                                refresh()
+                                refreshing = false
+                            }
+                        },
+                    ) { Text(hubTr(if (refreshing) "Refreshing..." else "Run diagnostics", if (refreshing) "Atualizando..." else "Executar diagnóstico")) }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DiagnosticLine(hubTr("AI provider", "Provedor de IA"), modelReady?.let { if (it) hubTr("configured", "configurado") else hubTr("not configured", "não configurado") } ?: "...")
+                    DiagnosticLine(hubTr("Accessibility service", "Serviço de acessibilidade"), if (accessibility) hubTr("connected", "conectado") else hubTr("disabled", "desativado"))
+                    DiagnosticLine(hubTr("Termux", "Termux"), termux?.let {
+                        hubTr(
+                            "installed=${it.termuxInstalled}, RUN_COMMAND=${it.runCommandPermissionGranted}, bridge=${it.httpBridgeReachable}",
+                            "instalado=${it.termuxInstalled}, RUN_COMMAND=${it.runCommandPermissionGranted}, ponte=${it.httpBridgeReachable}",
+                        )
+                    } ?: hubTr("unavailable", "indisponível"))
+                    DiagnosticLine(hubTr("GitHub token", "Token do GitHub"), githubReady?.let { if (it) hubTr("saved encrypted", "salvo criptografado") else hubTr("missing", "ausente") } ?: "...")
+                    DiagnosticLine(hubTr("MCP servers", "Servidores MCP"), hubTr("${servers.size} configured (${servers.count { it.enabled }} enabled)", "${servers.size} configurados (${servers.count { it.enabled }} ativos)"))
+                    DiagnosticLine(hubTr("Google connector", "Conector Google"), if (google?.connected == true) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
+                    DiagnosticLine(hubTr("Background tasks", "Tarefas em segundo plano"), hubTr("${tasks.size} total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} active", "${tasks.size} no total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} ativas"))
+                    DiagnosticLine(hubTr("Agents", "Agentes"), hubTr("${agents.profiles.count { it.enabled }} enabled, ${agents.profiles.count { it.state.name == "RUNNING" }} running", "${agents.profiles.count { it.enabled }} ativos, ${agents.profiles.count { it.state.name == "RUNNING" }} executando"))
+                    DiagnosticLine(hubTr("Scoped memories", "Memórias por escopo"), memories.size.toString())
+                    DiagnosticLine(hubTr("Audit events", "Eventos de auditoria"), auditEvents.size.toString())
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(hubTr("Recommended next actions", "Próximas ações recomendadas"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (!accessibility) Text(hubTr("• Enable the Accessibility Service before using visual Android control.", "• Ative o Serviço de Acessibilidade antes de usar controle visual do Android."), style = MaterialTheme.typography.bodySmall)
+                    if (modelReady == false) Text(hubTr("• Configure an AI provider in the app settings before running agents.", "• Configure um provedor de IA nas configurações do aplicativo antes de executar agentes."), style = MaterialTheme.typography.bodySmall)
+                    if (termux?.termuxInstalled == false) Text(hubTr("• Install/open Termux and enable allow-external-apps for terminal tools.", "• Instale/abra o Termux e ative allow-external-apps para ferramentas de terminal."), style = MaterialTheme.typography.bodySmall)
+                    if (githubReady == false) Text(hubTr("• Save a GitHub token in the GitHub tab if cloud builds and repository tools are needed.", "• Salve um token do GitHub na aba GitHub se precisar de compilações na nuvem e ferramentas de repositório."), style = MaterialTheme.typography.bodySmall)
+                    if (servers.isEmpty()) Text(hubTr("• Add an MCP server in Connectors if you want external tools.", "• Adicione um servidor MCP em Connectors se quiser ferramentas externas."), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -136,19 +247,19 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("New / Import Project", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text("Local directory") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = repo, onValueChange = { repo = it }, label = { Text("GitHub repo (optional owner/name)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Text(hubTr("New / Import Project", "Novo / Importar projeto"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Project name", "Nome do projeto")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text(hubTr("Local directory", "Diretório local")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = repo, onValueChange = { repo = it }, label = { Text(hubTr("GitHub repo (optional owner/name)", "Repositório GitHub (opcional dono/nome)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             scope.launch {
                                 val rec = AppGraph.projects.createOrImport(name.ifBlank { "NewProject" }, dir, "", repo)
                                 AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
-                                status = "Saved project '${rec.name}' (${rec.type})"
+                                status = hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
                                 name = ""
                             }
-                        }) { Text("Create / Import") }
+                        }) { Text(hubTr("Create / Import", "Criar / Importar")) }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 val addonName = name.ifBlank { "MyBedrockAddon" }
@@ -157,7 +268,7 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                                 AppGraph.projects.createOrImport(addonName, target, "Minecraft Bedrock Add-on", repo)
                                 status = msg
                             }
-                        }) { Text("Scaffold Bedrock") }
+                        }) { Text(hubTr("Scaffold Bedrock", "Criar base Bedrock")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                 }
@@ -168,13 +279,13 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${p.name} (${p.type})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(p.localDir, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                    if (p.githubRepo.isNotBlank()) Text("GitHub: ${p.githubRepo}", style = MaterialTheme.typography.bodySmall)
-                    Text("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", style = MaterialTheme.typography.bodySmall)
+                    if (p.githubRepo.isNotBlank()) Text(hubTr("GitHub: ${p.githubRepo}", "GitHub: ${p.githubRepo}"), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            onRunPromptInChat("Analyze project '${p.name}' at ${p.localDir} and summarize structure, dependencies, and next steps.")
-                        }) { Text("Open in Agent") }
-                        TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text("Remove") }
+                            onRunPromptInChat(hubTr("Analyze project '${p.name}' at ${p.localDir} and summarize structure, dependencies, and next steps.", "Analise o projeto '${p.name}' em ${p.localDir} e resuma estrutura, dependências e próximos passos."))
+                        }) { Text(hubTr("Open in Agent", "Abrir no agente")) }
+                        TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
                     }
                 }
             }
@@ -200,14 +311,14 @@ private fun TermuxTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Termux Direct Bridge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Termux Direct Bridge", "Ponte direta do Termux"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     val st = status
-                    Text("Termux installed: ${st?.termuxInstalled ?: "..."} | RUN_COMMAND perm: ${st?.runCommandPermissionGranted ?: "..."}")
-                    Text("HTTP Bridge (${st?.httpBridgeUrl ?: "http://127.0.0.1:18765"}): ${if (st?.httpBridgeReachable == true) "CONNECTED" else "OFFLINE"}")
+                    Text(hubTr("Termux installed: ${st?.termuxInstalled ?: "..."} | RUN_COMMAND perm: ${st?.runCommandPermissionGranted ?: "..."}", "Termux instalado: ${st?.termuxInstalled ?: "..."} | permissão RUN_COMMAND: ${st?.runCommandPermissionGranted ?: "..."}"))
+                    Text(hubTr("HTTP Bridge (${st?.httpBridgeUrl ?: "http://127.0.0.1:18765"}): ${if (st?.httpBridgeReachable == true) "CONNECTED" else "OFFLINE"}", "Ponte HTTP (${st?.httpBridgeUrl ?: "http://127.0.0.1:18765"}): ${if (st?.httpBridgeReachable == true) "CONECTADA" else "OFFLINE"}"))
                     OutlinedTextField(
                         value = tokenInput,
                         onValueChange = { tokenInput = it },
-                        label = { Text("Termux Bridge Bearer Token") },
+                        label = { Text(hubTr("Termux Bridge Bearer Token", "Token Bearer da ponte Termux")) },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -222,10 +333,10 @@ private fun TermuxTab() {
                                 }
                                 status = AppGraph.termuxBridge.status()
                             }
-                        }) { Text("Save & Test") }
+                        }) { Text(hubTr("Save & Test", "Salvar e testar")) }
                         OutlinedButton(onClick = {
                             scope.launch { status = AppGraph.termuxBridge.status() }
-                        }) { Text("Refresh Status") }
+                        }) { Text(hubTr("Refresh Status", "Atualizar status")) }
                     }
                 }
             }
@@ -233,11 +344,11 @@ private fun TermuxTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Direct Terminal Runner", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Direct Terminal Runner", "Terminal direto"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = command,
                         onValueChange = { command = it },
-                        label = { Text("Shell command") },
+                        label = { Text(hubTr("Shell command", "Comando shell")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
@@ -245,11 +356,11 @@ private fun TermuxTab() {
                         onClick = {
                             scope.launch {
                                 running = true
-                                output = "Running..."
+                                output = hubTr("Running...", "Executando...")
                                 val res = runCatching {
                                     AppGraph.termuxBridge.execute(TermuxCommandRequest(command = command))
                                 }.getOrElse { e ->
-                                    output = "Error: ${e.message}"
+                                    output = hubTr("Error: ${e.message}", "Erro: ${e.message}")
                                     running = false
                                     return@launch
                                 }
@@ -258,7 +369,7 @@ private fun TermuxTab() {
                                 running = false
                             }
                         },
-                    ) { Text(if (running) "Running..." else "Execute in Termux") }
+                    ) { Text(if (running) hubTr("Running...", "Executando...") else hubTr("Execute in Termux", "Executar no Termux")) }
                     if (output.isNotBlank()) {
                         Text(output, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                     }
@@ -286,11 +397,11 @@ private fun BackgroundTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Persistent Background Task Queue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("Autonomous task prompt") }, modifier = Modifier.fillMaxWidth())
+                    Text(hubTr("Persistent Background Task Queue", "Fila persistente de tarefas em segundo plano"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(hubTr("Task title", "Título da tarefa")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text(hubTr("Autonomous task prompt", "Instrução da tarefa autônoma")) }, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = headless, onClick = { headless = true }, label = { Text("HEADLESS (Screen-off OK)") })
+                        FilterChip(selected = headless, onClick = { headless = true }, label = { Text(hubTr("HEADLESS (Screen-off OK)", "HEADLESS (funciona com tela apagada)")) })
                         FilterChip(selected = !headless, onClick = { headless = false }, label = { Text("UI_DEPENDENT") })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,8 +419,8 @@ private fun BackgroundTab() {
                                     prompt = ""
                                 }
                             },
-                        ) { Text("Enqueue & Start") }
-                        OutlinedButton(onClick = { AutonomousTaskService.start(context) }) { Text("Resume Service") }
+                        ) { Text(hubTr("Enqueue & Start", "Enfileirar e iniciar")) }
+                        OutlinedButton(onClick = { AutonomousTaskService.start(context) }) { Text(hubTr("Resume Service", "Retomar serviço")) }
                     }
                 }
             }
@@ -319,16 +430,16 @@ private fun BackgroundTab() {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${t.title} [${t.status}]", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text("${t.executionMode} | ${t.progressPercent}% | Checkpoints: ${t.checkpoints.size}", style = MaterialTheme.typography.bodySmall)
-                    if (!t.lastError.isNullOrBlank()) Text("Note: ${t.lastError}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (!t.lastError.isNullOrBlank()) Text(hubTr("Note: ${t.lastError}", "Observação: ${t.lastError}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { scope.launch { AppGraph.backgroundTasks.pause(t.id) } }) { Text("Pause") }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.backgroundTasks.pause(t.id) } }) { Text(hubTr("Pause", "Pausar")) }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 AppGraph.backgroundTasks.resume(t.id)
                                 AutonomousTaskService.start(context)
                             }
-                        }) { Text("Resume") }
-                        TextButton(onClick = { scope.launch { AppGraph.backgroundTasks.cancel(t.id) } }) { Text("Cancel") }
+                        }) { Text(hubTr("Resume", "Continuar")) }
+                        TextButton(onClick = { scope.launch { AppGraph.backgroundTasks.cancel(t.id) } }) { Text(hubTr("Cancel", "Cancelar")) }
                     }
                 }
             }
@@ -350,16 +461,16 @@ private fun AgentsTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Multi-Agent Orchestration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Multi-Agent Orchestration", "Orquestração multiagente"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Single-Agent Mode (lower cost)", modifier = Modifier.weight(1f))
+                        Text(hubTr("Single-Agent Mode (lower cost)", "Modo de agente único (menor custo)"), modifier = Modifier.weight(1f))
                         Switch(
                             checked = cfg.singleAgentMode,
                             onCheckedChange = { enabled -> scope.launch { AppGraph.multiAgent.setSingleAgentMode(enabled) } },
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Max concurrent agents (A54 tuned): ${cfg.maxConcurrentAgents}")
+                        Text(hubTr("Max concurrent agents (A54 tuned): ${cfg.maxConcurrentAgents}", "Máximo de agentes simultâneos (ajustado ao A54): ${cfg.maxConcurrentAgents}"))
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents - 1) } }) { Text("-") }
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents + 1) } }) { Text("+") }
@@ -378,7 +489,73 @@ private fun AgentsTab() {
                         )
                     }
                     Text(p.instructions, style = MaterialTheme.typography.bodySmall)
-                    Text("Allowed tools: ${p.allowedTools.joinToString()}", style = MaterialTheme.typography.labelSmall)
+                    Text(hubTr("Provider: ${p.providerOverride.ifBlank { "inherit" }} | Model: ${p.modelOverride.ifBlank { "inherit" }} | Token limit: ${p.maxTokensPerRun}", "Provedor: ${p.providerOverride.ifBlank { "herdado" }} | Modelo: ${p.modelOverride.ifBlank { "herdado" }} | Limite de tokens: ${p.maxTokensPerRun}"), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Allowed tools: ${p.allowedTools.joinToString()}", "Ferramentas permitidas: ${p.allowedTools.joinToString()}"), style = MaterialTheme.typography.labelSmall)
+
+                    var editing by remember(p.id) { mutableStateOf(false) }
+                    var provider by remember(p.id) { mutableStateOf(p.providerOverride) }
+                    var model by remember(p.id) { mutableStateOf(p.modelOverride) }
+                    var tokenLimit by remember(p.id) { mutableStateOf(p.maxTokensPerRun.toString()) }
+                    var instructions by remember(p.id) { mutableStateOf(p.instructions) }
+                    if (editing) {
+                        OutlinedTextField(
+                            value = provider,
+                            onValueChange = { provider = it },
+                            label = { Text(hubTr("Provider override (blank = inherit)", "Provedor específico (vazio = herdar)")) },
+                            supportingText = { Text(hubTr("CHATGPT, API_KEY, CLAUDE, GROK, GEMINI or COMPATIBLE", "CHATGPT, API_KEY, CLAUDE, GROK, GEMINI ou COMPATIBLE")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = model,
+                            onValueChange = { model = it },
+                            label = { Text(hubTr("Model override (blank = provider default)", "Modelo específico (vazio = padrão do provedor)")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = tokenLimit,
+                            onValueChange = { tokenLimit = it.filter(Char::isDigit) },
+                            label = { Text(hubTr("Max tokens per delegated run", "Máximo de tokens por execução delegada")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = instructions,
+                            onValueChange = { instructions = it },
+                            label = { Text(hubTr("Agent instructions", "Instruções do agente")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val validProvider = provider.isBlank() || provider.trim().uppercase() in setOf("CHATGPT", "API_KEY", "CLAUDE", "GROK", "GEMINI", "COMPATIBLE")
+                                val tokens = tokenLimit.toIntOrNull()?.coerceIn(1_000, 200_000)
+                                if (validProvider && tokens != null) {
+                                    scope.launch {
+                                        AppGraph.multiAgent.updateProfile(p.id) {
+                                            it.copy(
+                                                providerOverride = provider.trim().uppercase(),
+                                                modelOverride = model.trim(),
+                                                maxTokensPerRun = tokens,
+                                                instructions = instructions.trim(),
+                                            )
+                                        }
+                                    }
+                                    editing = false
+                                }
+                            }) { Text(hubTr("Save agent", "Salvar agente")) }
+                            TextButton(onClick = { editing = false }) { Text(hubTr("Cancel", "Cancelar")) }
+                        }
+                    } else {
+                        OutlinedButton(onClick = {
+                            provider = p.providerOverride
+                            model = p.modelOverride
+                            tokenLimit = p.maxTokensPerRun.toString()
+                            instructions = p.instructions
+                            editing = true
+                        }) { Text(hubTr("Configure", "Configurar")) }
+                    }
                 }
             }
         }
@@ -399,11 +576,11 @@ private fun GitHubTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("GitHub API & Cloud Builds", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("GitHub API & Cloud Builds", "API do GitHub e compilações na nuvem"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = pat,
                         onValueChange = { pat = it },
-                        label = { Text("GitHub Personal Access Token (stored in Keystore)") },
+                        label = { Text(hubTr("GitHub Personal Access Token (stored in Keystore)", "Token de acesso pessoal do GitHub (salvo no Keystore)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -419,23 +596,23 @@ private fun GitHubTab() {
                                 runCatching { AppGraph.github.listRepos(15) }.fold(
                                     onSuccess = {
                                         repos = it
-                                        status = "Loaded ${it.size} repositories."
+                                        status = hubTr("Loaded ${it.size} repositories.", "${it.size} repositórios carregados.")
                                     },
-                                    onFailure = { status = "Error: ${it.message}" },
+                                    onFailure = { status = hubTr("Error: ${it.message}", "Erro: ${it.message}") },
                                 )
                             }
-                        }) { Text("Save & Load Repos") }
+                        }) { Text(hubTr("Save & Load Repos", "Salvar e carregar repositórios")) }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 runCatching { AppGraph.github.listRepos(15) }.fold(
                                     onSuccess = {
                                         repos = it
-                                        status = "Loaded ${it.size} repositories."
+                                        status = hubTr("Loaded ${it.size} repositories.", "${it.size} repositórios carregados.")
                                     },
-                                    onFailure = { status = "Error: ${it.message}" },
+                                    onFailure = { status = hubTr("Error: ${it.message}", "Erro: ${it.message}") },
                                 )
                             }
-                        }) { Text("Refresh") }
+                        }) { Text(hubTr("Refresh", "Atualizar")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                 }
@@ -445,7 +622,7 @@ private fun GitHubTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(r.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("${if (r.isPrivate) "Private" else "Public"} | branch: ${r.defaultBranch}", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("${if (r.isPrivate) "Private" else "Public"} | branch: ${r.defaultBranch}", "${if (r.isPrivate) "Privado" else "Público"} | branch: ${r.defaultBranch}"), style = MaterialTheme.typography.bodySmall)
                     if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -470,14 +647,14 @@ private fun MemoryTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Scoped Memory (Global / Project / Agent / Decisions)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Scoped Memory (Global / Project / Agent / Decisions)", "Memória por escopo (Global / Projeto / Agente / Decisões)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(MemoryScope.GLOBAL, MemoryScope.PROJECT, MemoryScope.DECISION, MemoryScope.SOLVED_ISSUE).forEach { sc ->
-                            FilterChip(selected = selectedScope == sc, onClick = { selectedScope = sc }, label = { Text(sc.name) })
+                            FilterChip(selected = selectedScope == sc, onClick = { selectedScope = sc }, label = { Text(scopeLabel(sc)) })
                         }
                     }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Content") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(hubTr("Title", "Título")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text(hubTr("Content", "Conteúdo")) }, modifier = Modifier.fillMaxWidth())
                     Button(
                         enabled = title.isNotBlank() && content.isNotBlank(),
                         onClick = {
@@ -487,7 +664,7 @@ private fun MemoryTab() {
                                 content = ""
                             }
                         },
-                    ) { Text("Save Scoped Memory") }
+                    ) { Text(hubTr("Save Scoped Memory", "Salvar memória por escopo")) }
                 }
             }
         }
@@ -496,7 +673,7 @@ private fun MemoryTab() {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("[${e.scope}] ${e.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(e.content, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { scope.launch { AppGraph.scopedMemory.delete(e.id) } }) { Text("Delete") }
+                    TextButton(onClick = { scope.launch { AppGraph.scopedMemory.delete(e.id) } }) { Text(hubTr("Delete", "Excluir")) }
                 }
             }
         }
@@ -517,19 +694,19 @@ private fun SecurityTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Security, Keystore & Audit Trail", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("• Credentials stored encrypted via Android Keystore (SecretBox).", style = MaterialTheme.typography.bodySmall)
-                    Text("• SecretRedactor active on all audit events and logs.", style = MaterialTheme.typography.bodySmall)
-                    Text("• PromptInjectionGuard active on untrusted tool/file outputs.", style = MaterialTheme.typography.bodySmall)
-                    Text("• Termux local HTTP bridge restricted strictly to 127.0.0.1.", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Security, Keystore & Audit Trail", "Segurança, Keystore e trilha de auditoria"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("• Credentials stored encrypted via Android Keystore (SecretBox).", "• Credenciais salvas criptografadas pelo Android Keystore (SecretBox)."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("• SecretRedactor active on all audit events and logs.", "• SecretRedactor ativo em eventos de auditoria e logs."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("• PromptInjectionGuard active on untrusted tool/file outputs.", "• PromptInjectionGuard ativo em saídas não confiáveis de ferramentas/arquivos."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("• Termux local HTTP bridge restricted strictly to 127.0.0.1.", "• Ponte HTTP local do Termux restrita estritamente a 127.0.0.1."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(4.dp))
-                    OutlinedButton(onClick = { scope.launch { AppGraph.audit.clear() } }) { Text("Clear Audit Log") }
+                    OutlinedButton(onClick = { scope.launch { AppGraph.audit.clear() } }) { Text(hubTr("Clear Audit Log", "Limpar registro de auditoria")) }
                 }
             }
         }
         items(events) { ev ->
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text("[${ev.category}] ${ev.action} (${if (ev.allowed) "OK" else "BLOCKED"})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text("[${ev.category}] ${ev.action} (${if (ev.allowed) "OK" else hubTr("BLOCKED", "BLOQUEADO")})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Text(ev.detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
             }

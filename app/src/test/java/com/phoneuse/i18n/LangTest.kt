@@ -9,9 +9,11 @@ import java.util.Locale
 
 class LangTest {
     private val before = Lang.korean
+    private val beforePt = Lang.portuguese
 
     @After fun restore() {
         Lang.korean = before
+        Lang.portuguese = beforePt
     }
 
     @Test fun testsRunInKorean() {
@@ -33,5 +35,15 @@ class LangTest {
         assertEquals("English", Lang.name)
         Lang.korean = true
         assertEquals("Korean", Lang.name)
+    }
+
+
+    @Test fun portugueseUsesPortugueseWhenProvided() {
+        Lang.korean = false
+        Lang.portuguese = true
+        assertTrue(Lang.isPortuguese(Locale.forLanguageTag("pt-BR")))
+        assertEquals("Pesquisar", tr("Search", "검색", "Pesquisar"))
+        assertEquals("pt", Lang.tag)
+        assertEquals("Portuguese", Lang.name)
     }
 }

@@ -566,7 +566,53 @@ class AgentRunner(
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
-                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
+                            run {
+                                val specialistExecutor = com.phoneuse.agent.SpecialistAgentExecutor(
+                                    modelFactory = { profile ->
+                                        val targetBackend = if (profile.providerOverride.isBlank()) {
+                                            backend
+                                        } else {
+                                            val mode = runCatching { AuthMode.valueOf(profile.providerOverride.trim().uppercase()) }.getOrNull()
+                                                ?: throw IllegalStateException("unknown provider override: ${profile.providerOverride}")
+                                            settings.backendFor(mode, planAuth)
+                                                ?: throw IllegalStateException("provider ${mode.name} is not configured")
+                                        }
+                                        val defaultModel = if (targetBackend.mode == backend.mode) {
+                                            options.model
+                                        } else {
+                                            settings.modelFor(targetBackend.mode).first()
+                                        }
+                                        targetBackend.client(
+                                            options.copy(
+                                                model = profile.modelOverride.ifBlank { defaultModel },
+                                                fast = options.fast && ModelProviders.supportsFast(targetBackend.mode),
+                                                webSearch = options.webSearch &&
+                                                    profile.role == com.phoneuse.multiagent.AgentRole.RESEARCHER &&
+                                                    ModelProviders.supportsWebSearch(targetBackend.mode),
+                                                promptCacheKey = null,
+                                            ),
+                                            http,
+                                        )
+                                    },
+                                    moduleFactory = {
+                                        listOf(
+                                            com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
+                                            com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
+                                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
+                                            com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
+                                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
+                                        )
+                                    },
+                                    coordinator = AppGraph.multiAgent,
+                                    audit = AppGraph.audit,
+                                )
+                                com.phoneuse.agent.MultiAgentAndMemoryModule(
+                                    AppGraph.multiAgent,
+                                    AppGraph.scopedMemory,
+                                    delegateExecutor = { requests -> specialistExecutor.run(requests) },
+                                )
+                            },
                         )
                     },
                 ).also {

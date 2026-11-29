@@ -26,10 +26,10 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Integração GitHub REST | Hub avançado → GitHub; `GitHubClient`, `GitHubModule` | PAT configurado | repos, branches, arquivos, PRs, issues, compare | **Funcional**; operações de escrita/PR/issue agora exigem confirmação explícita nesta branch |
 | GitHub Actions/cloud builds | `GitHubModule` | workflow com `workflow_dispatch`, token com escopo adequado | listar runs, disparar workflow, logs, artefatos | **Funcional/parcial**; integração real, mas depende de workflow e permissões do repositório |
 | Tarefas autônomas em segundo plano | Hub avançado → Background; `AutonomousTaskService`, `BackgroundTaskStore` | foreground service, WorkManager, rede, bateria | fila, checkpoints, pausa/cancelamento/recuperação | **Funcional/parcial**; arquitetura real e honesta quanto à tela bloqueada, mas precisa validação prolongada no aparelho físico |
-| Perfis multiagente | Hub avançado → Agents; `MultiAgentCoordinator` | modelos configurados | `agent_list` | **Parcial**; perfis, locks e coordenação existem, mas não há ainda ferramenta `agent_delegate` executando subtarefas em modelos separados |
+| Perfis e delegação multiagente | Hub avançado → Agents; `MultiAgentCoordinator`, `SpecialistAgentExecutor` | modelos/provedores configurados | `agent_list`, `agent_delegate` | **Funcional/parcial**; delegação real com modelos, ferramentas filtradas, concorrência limitada, locks e limite de tokens implementada nesta branch. Especialista Android visual ainda indisponível; limite de custo em dólar ainda não é calculado |
 | Memória avançada por escopo | Hub avançado → Memory; `ScopedMemoryStore` | armazenamento local | `scoped_memory_save/search/delete/export` | **Funcional/parcial**; escopos e busca lexical existem, sem memória semântica/embeddings ainda |
 | Auditoria e segurança | Hub avançado → Security; `AuditLogStore`, `SecurityGuards` | armazenamento local | logs redigidos, `SecretRedactor`, `PromptInjectionGuard` | **Funcional/parcial**; nesta branch o executor passou a sanitizar saídas de ferramentas e registrar eventos de ferramentas; ainda precisa cobertura completa de testes e revisão adversarial |
-| Interface avançada unificada | `AdvancedHubScreen` | Android/Compose | abas Projects, Termux, Background, Agents, GitHub, Memory, Security | **Funcional/parcial**; usa dados reais, mas está majoritariamente em inglês e ainda não possui navegação/tradução completas PT-BR/EN |
+| Interface avançada unificada | `AdvancedHubScreen` | Android/Compose | abas Status, Projects, Termux, Background, Agents, GitHub, Memory, Security | **Funcional/parcial**; usa dados reais e agora possui diagnóstico central e tradução PT-BR/EN dos principais controles do hub; parte das mensagens dinâmicas/técnicas ainda pode permanecer em inglês |
 | CI/release GitHub Actions | `.github/workflows/` | secrets e permissões Actions | build/test/release | **Funcional/parcial**; release 1.0.0 existe, mas secrets de assinatura no Actions ainda exigem configuração autorizada |
 
 ## Escopo 2.0 — estado inicial honesto
@@ -50,9 +50,9 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | API autenticada, webhooks e painel web | **Não implementado** |
 | Automações persistentes avançadas | **Parcial** pela base de rotinas/background; escopo avançado não implementado |
 | Controle de custo/performance por modelo | **Parcial/ausente**; há limites pontuais, não painel/estimativa completa |
-| Interface reorganizada PT-BR/EN | **Não implementado** para o hub avançado |
+| Interface reorganizada PT-BR/EN | **Parcial**; infraestrutura de idioma ganhou português e o hub avançado principal foi traduzido, mas a interface original e todas as mensagens dinâmicas ainda não estão totalmente PT-BR/EN |
 | Assistente de setup guiado | **Não implementado** |
-| Central de status/diagnóstico completa | **Parcial** via abas existentes; centro unificado ainda ausente |
+| Central de status/diagnóstico completa | **Funcional/parcial**; nova aba Status consolida IA, acessibilidade, Termux, GitHub, MCP, Google, background, agentes, memória e auditoria com recomendações acionáveis, mas ainda não executa autorreparo |
 
 ## Lacunas críticas corrigidas nesta branch de continuação
 
@@ -64,15 +64,16 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Validação desta branch
 
-- `:app:compileDebugKotlin` e `:app:compileDebugUnitTestKotlin`: aprovados.
+- `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status.
+- `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.
+- `:app:assembleDebug`: aprovado após os incrementos multiagente/i18n/status.
 - Testes completos da `main` antes das correções: aprovados.
-- Testes direcionados novos/em andamento: `AdvancedFileToolsTest` e `SecurityTest`.
-- Ainda não validado nesta branch: APK release, lint completo, emulador, dispositivo físico Galaxy A54/Termux.
+- Ainda não validado nesta branch: APK release, emulador/dispositivo físico Galaxy A54/Termux e execução real contra APIs/provedores configurados.
 
 ## Próximos passos técnicos recomendados
 
-1. Concluir testes/lint/build e abrir PR de continuação 2.0.
-2. Implementar `agent_delegate` real com execução assíncrona limitada ou declarar formalmente a limitação atual.
-3. Criar camada de internacionalização do hub avançado PT-BR/EN antes de expandir a UI.
-4. Implementar diagnóstico central com estados reais de permissões, MCP, Termux, GitHub e background.
-5. Só então adicionar SSH/workers remotos e plugins, mantendo confirmação granular e auditoria.
+1. Concluir testes/lint/build completos desta etapa e atualizar o PR de continuação 2.0.
+2. Implementar delegação visual real do `android_specialist` ou manter explicitamente bloqueada até haver arquitetura segura.
+3. Implementar estimativa real de custo por provedor/modelo para enforcement de `maxCostUsd`.
+4. Expandir PT-BR para mensagens dinâmicas restantes e interface original.
+5. Implementar SSH/workers remotos e plugins somente após validação dos incrementos atuais.

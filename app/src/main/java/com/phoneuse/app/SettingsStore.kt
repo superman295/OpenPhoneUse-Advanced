@@ -78,6 +78,9 @@ class SettingsStore internal constructor(
 
     /** The chosen model of the chosen provider (each provider keeps its own, see [ModelProviders]). */
     val model: Flow<String> = store.data.map { ModelProviders.chosenModel(it, modeOf(it)) }
+
+    /** The configured model for an arbitrary provider, used by specialist agents with provider overrides. */
+    fun modelFor(mode: AuthMode): Flow<String> = store.data.map { ModelProviders.chosenModel(it, mode) }
     /** Fast mode (priority tier); on until the user turns it off. */
     val fastMode: Flow<Boolean> = store.data.map { it[FAST_MODE] ?: DEFAULT_FAST_MODE }
     val reasoningEffort: Flow<ReasoningEffort> = store.data.map { prefs ->

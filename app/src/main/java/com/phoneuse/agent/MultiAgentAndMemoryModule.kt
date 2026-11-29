@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 internal class MultiAgentAndMemoryModule(
     private val coordinator: MultiAgentCoordinator,
     private val memory: ScopedMemoryStore,
+    private val delegateExecutor: (suspend (List<SpecialistAgentExecutor.Request>) -> String)? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -31,6 +33,22 @@ internal class MultiAgentAndMemoryModule(
                                 "[${p.id}] ${p.name} (${p.state}, enabled=${p.enabled}) model=${p.modelOverride.ifEmpty { "default" }} tools=${p.allowedTools.size}"
                             },
                     )
+                }
+                "agent_delegate" -> {
+                    val executor = delegateExecutor
+                        ?: return fail("agent_delegate is not available in this run (no configured model backend)")
+                    val items = args["tasks"]?.jsonArray ?: return fail("tasks array is required")
+                    val requests = items.map { el ->
+                        val o = el.jsonObject
+                        SpecialistAgentExecutor.Request(
+                            agentId = o.requireStr("agent_id"),
+                            title = o.str("title") ?: o.requireStr("prompt").take(60),
+                            prompt = o.requireStr("prompt"),
+                            targetFiles = o["target_files"]?.jsonArray?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }.orEmpty(),
+                        )
+                    }
+                    if (requests.any { it.prompt.isBlank() }) fail("every delegated task requires a non-empty prompt")
+                    else ok(executor(requests))
                 }
                 "scoped_memory_save" -> {
                     val scope = runCatching { MemoryScope.valueOf(args.requireStr("scope").uppercase()) }
@@ -70,6 +88,23 @@ internal class MultiAgentAndMemoryModule(
     companion object {
         val SPECS: List<ToolSpec> = listOf(
             ToolSpec("agent_list", "List configured specialist agents, their active models, states, and concurrency settings.", obj()),
+            ToolSpec(
+                "agent_delegate",
+                "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor; android_specialist visual delegation is currently unavailable.",
+                obj(
+                    "tasks" to arr(
+                        obj(
+                            "agent_id" to str("Specialist id from agent_list (programmer, researcher, reviewer, tester, executor, supervisor)."),
+                            "title" to str("Short task title."),
+                            "prompt" to str("Complete delegated instruction with needed context and acceptance evidence."),
+                            "target_files" to arr(str("Project-relative or absolute file path to lock during this task."), "Files this task may edit; used to prevent concurrent write conflicts."),
+                            required = listOf("agent_id", "prompt"),
+                        ),
+                        "Delegated specialist tasks (1-4 recommended).",
+                    ),
+                    required = listOf("tasks"),
+                ),
+            ),
             ToolSpec(
                 "scoped_memory_save",
                 "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, or SOLVED_ISSUE.",
