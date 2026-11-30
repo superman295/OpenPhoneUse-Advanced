@@ -2,6 +2,14 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.1.2] - 2026-11-30
+
+### Correções finais de robustez
+
+- API local valida token logo após os headers, antes de ler corpos grandes/lentos.
+- Workers de recuperação não recolocam tarefas ativas na fila, entram em foreground antes de iniciar o serviço e usam retry quando o Android bloqueia o início.
+- Exportação CSV preserva números negativos estritamente numéricos, mantendo proteção contra fórmulas.
+
 ## [3.1.1] - 2026-11-30
 
 ### Correções de segurança e fila após revisão

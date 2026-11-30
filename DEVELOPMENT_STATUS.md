@@ -1,4 +1,10 @@
 
+## Atualização 3.1.2 — robustez final de API/background/CSV (2026-11-30)
+
+Corrigidos os últimos achados da revisão: autenticação da API local antes de ler corpos, recuperação WorkManager sem reenfileirar tarefa ativa e com foreground/retry diante de restrições do Android, além de preservação de números negativos estritamente numéricos no CSV.
+
+Validação local 3.1.2: 1.676 testes, 0 falhas, 0 erros, 1 skipped; lint e assembleRelease assinado aprovados. SHA-256 do APK: `20de68728016ae2f2aa9b42358bc0bef1239f72ffccc215e3bd7398b4120e14b`.
+
 ## Atualização 3.1.1 — correções de revisão de segurança/bugs (2026-11-30)
 
 Corrigidos achados reais da revisão antes da entrega final: pinning exato de host key SSH, remoção de chave compatível ao migrar para IA local, pool limitado na API loopback, neutralização de fórmulas CSV, wake temporizado para tarefas autônomas atrasadas/recorrentes, preservação do pedido atual na compactação com imagens e erro imediato para TPM menor/igual à reserva de saída.

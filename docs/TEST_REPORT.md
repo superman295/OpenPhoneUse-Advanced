@@ -1,5 +1,16 @@
 # Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 3.1
 
+## Validação 3.1.2 — entrega final desta rodada (2026-11-30)
+
+| Verificação | Resultado |
+|---|---:|
+| `:app:testDebugUnitTest` | **1.676 testes, 0 falhas, 0 erros, 1 skipped** |
+| `:app:lintDebug` / `:app:lintRelease` / `:app:assembleRelease` | **Aprovados** |
+| SHA-256 do APK final | `20de68728016ae2f2aa9b42358bc0bef1239f72ffccc215e3bd7398b4120e14b` |
+| Certificado V2 | `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` preservado |
+
+Inclui as correções 3.1.1 e 3.1.2; as tags anteriores desta rodada são substituídas por esta entrega. Limitações remanescentes: sem validação física no Galaxy A54/provedores reais; WorkManager e segundo plano seguem restrições do Android/One UI e não garantem horário exato.
+
 ## Validação 3.1.1 — correções finais de segurança e fila (2026-11-30)
 
 | Verificação | Resultado |
