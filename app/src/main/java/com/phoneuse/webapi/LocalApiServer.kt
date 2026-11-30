@@ -29,6 +29,8 @@ class LocalApiServer(
     private val tokenProvider: suspend () -> String,
     private val statusJson: suspend () -> String,
     private val tasksJson: suspend () -> String,
+    private val agentsJson: suspend () -> String = { "{\"agents\":[]}" },
+    private val securityJson: suspend () -> String = { "{\"events\":[]}" },
     private val enqueueWebhookTask: suspend (title: String, prompt: String, maxDurationMinutes: Int) -> WebhookTask,
 ) {
     private var socket: ServerSocket? = null
@@ -131,6 +133,8 @@ class LocalApiServer(
             request.method == "GET" && path == "/" -> Response(200, panelHtml(request.query), "text/html; charset=utf-8")
             request.method == "GET" && path == "/api/status" -> Response(200, statusJson())
             request.method == "GET" && path == "/api/tasks" -> Response(200, tasksJson())
+            request.method == "GET" && path == "/api/agents" -> Response(200, agentsJson())
+            request.method == "GET" && path == "/api/security" -> Response(200, securityJson())
             request.method == "GET" && path == "/openapi.json" -> Response(200, openApiJson())
             request.method == "POST" && path == "/api/webhooks/agent" -> webhookAgent(request)
             else -> Response(404, jsonObject("error" to JsonPrimitive("not found")))
@@ -172,7 +176,7 @@ class LocalApiServer(
 
     private fun panelHtml(query: String): String {
         val suffix = if (query.isBlank()) "" else "?$query"
-        return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPhoneUse API</title><style>body{font-family:sans-serif;margin:20px;background:#111;color:#eee}pre{background:#222;padding:12px;border-radius:8px;overflow:auto}a{color:#8ab4ff}</style></head><body><h1>OpenPhoneUse Advanced Local API</h1><p>Loopback-only authenticated panel. Token never leave this device unless you copy it yourself.</p><p><a href="/api/status$suffix">/api/status</a> · <a href="/api/tasks$suffix">/api/tasks</a> · <a href="/openapi.json$suffix">/openapi.json</a></p><h2>Status</h2><pre id="s">loading…</pre><h2>Tasks</h2><pre id="t">loading…</pre><script>async function j(p){try{const r=await fetch(p);document.querySelector(p.includes('status')?'#s':'#t').textContent=JSON.stringify(await r.json(),null,2)}catch(e){document.querySelector(p.includes('status')?'#s':'#t').textContent=String(e)}}j('/api/status$suffix');j('/api/tasks$suffix');</script></body></html>"""
+        return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPhoneUse API</title><style>body{font-family:sans-serif;margin:20px;background:#111;color:#eee}pre{background:#222;padding:12px;border-radius:8px;overflow:auto}a{color:#8ab4ff}</style></head><body><h1>OpenPhoneUse Advanced Local API</h1><p>Loopback-only authenticated panel. Token never leave this device unless you copy it yourself.</p><p><a href="/api/status$suffix">/api/status</a> · <a href="/api/tasks$suffix">/api/tasks</a> · <a href="/api/agents$suffix">/api/agents</a> · <a href="/api/security$suffix">/api/security</a> · <a href="/openapi.json$suffix">/openapi.json</a></p><h2>Status</h2><pre id="s">loading…</pre><h2>Tasks</h2><pre id="t">loading…</pre><h2>Agents</h2><pre id="a">loading…</pre><h2>Security audit</h2><pre id="e">loading…</pre><script>async function j(p,id){try{const r=await fetch(p);document.querySelector(id).textContent=JSON.stringify(await r.json(),null,2)}catch(e){document.querySelector(id).textContent=String(e)}}j('/api/status$suffix','#s');j('/api/tasks$suffix','#t');j('/api/agents$suffix','#a');j('/api/security$suffix','#e');</script></body></html>"""
     }
 
     private fun openApiJson(): String = """
@@ -183,6 +187,8 @@ class LocalApiServer(
   "paths":{
     "/api/status":{"get":{"summary":"Operational status","responses":{"200":{"description":"JSON status"}}}},
     "/api/tasks":{"get":{"summary":"Background task queue","responses":{"200":{"description":"JSON tasks"}}}},
+    "/api/agents":{"get":{"summary":"Multi-agent profiles and state","responses":{"200":{"description":"JSON agents"}}}},
+    "/api/security":{"get":{"summary":"Recent secret-redacted security audit events","responses":{"200":{"description":"JSON audit events"}}}},
     "/api/webhooks/agent":{"post":{"summary":"Enqueue an autonomous agent task","responses":{"202":{"description":"Accepted"},"400":{"description":"Invalid JSON"},"401":{"description":"Unauthorized"}}}}
   },
   "components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}}},

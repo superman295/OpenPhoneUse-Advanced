@@ -117,3 +117,10 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Limite de tool calls por turno agora é configurável por agente na aba Agents (1–12), substituindo o valor fixo de 4.
 - Ainda exige teste físico no Galaxy A54 porque emulator/ambiente atual não reproduz fielmente permissões de acessibilidade, tela segura e bloqueio do Android.
 
+## Continuação 2.0 — painel API e reorganização de menus
+
+- API local ganhou endpoints autenticados `/api/agents` e `/api/security`, com agentes, estados, limites e eventos auditados redigidos.
+- Painel HTML local agora exibe status, tarefas, agentes e auditoria sem expor token fora da URL/token já possuído pelo operador.
+- Hub avançado reorganizado em seções reais: Visão geral, Criar, Automatizar, Expandir e Sistema; as abas antigas foram agrupadas em sub-abas sem remover funcionalidades.
+- `:app:compileDebugKotlin` e `LocalApiServerTest` passaram após as alterações.
+

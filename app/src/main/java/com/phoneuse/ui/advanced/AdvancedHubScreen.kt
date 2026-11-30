@@ -78,6 +78,18 @@ private enum class HubTab(val en: String, val pt: String) {
     fun label(): String = hubTr(en, pt)
 }
 
+
+private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
+    OVERVIEW("Overview", "Visão geral", listOf(HubTab.STATUS, HubTab.SETUP)),
+    CREATE("Create", "Criar", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
+    AUTOMATE("Automate", "Automatizar", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND, HubTab.AGENTS)),
+    EXTEND("Extend", "Expandir", listOf(HubTab.PLUGINS, HubTab.API, HubTab.MEMORY)),
+    SYSTEM("System", "Sistema", listOf(HubTab.SECURITY)),
+    ;
+
+    fun label(): String = hubTr(en, pt)
+}
+
 private fun hubTr(en: String, pt: String): String = tr(en, en, pt)
 
 private fun scopeLabel(scope: MemoryScope): String = when (scope) {
@@ -101,8 +113,12 @@ fun AdvancedHubScreen(
     onOpenConnectors: () -> Unit,
     onRunPromptInChat: (String) -> Unit,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = HubTab.entries
+    var selectedSectionIndex by remember { mutableIntStateOf(0) }
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    val sections = HubSection.entries
+    val section = sections[selectedSectionIndex.coerceIn(0, sections.lastIndex)]
+    val tabs = section.tabs
+    val tabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
 
     Scaffold(
         topBar = {
@@ -122,16 +138,28 @@ fun AdvancedHubScreen(
                 .fillMaxSize()
                 .padding(pad),
         ) {
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+            ScrollableTabRow(selectedTabIndex = selectedSectionIndex, edgePadding = 12.dp) {
+                sections.forEachIndexed { idx, item ->
+                    Tab(
+                        selected = selectedSectionIndex == idx,
+                        onClick = {
+                            selectedSectionIndex = idx
+                            selectedTabIndex = 0
+                        },
+                        text = { Text(item.label(), fontWeight = FontWeight.SemiBold) },
+                    )
+                }
+            }
+            ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 12.dp) {
                 tabs.forEachIndexed { idx, tab ->
                     Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
+                        selected = tabIndex == idx,
+                        onClick = { selectedTabIndex = idx },
                         text = { Text(tab.label()) },
                     )
                 }
             }
-            when (tabs[selectedTab]) {
+            when (tabs[tabIndex]) {
                 HubTab.STATUS -> StatusTab()
                 HubTab.SETUP -> SetupTab(onOpenConnectors)
                 HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)

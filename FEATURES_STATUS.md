@@ -47,10 +47,10 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Módulo Minecraft Developer completo | **Parcial**; Bedrock scaffold/empacotamento existente foi ampliado com scaffold real C++/CMake para mods nativos, comando real de build Termux, exigência de `.so` compilado antes do pacote e detecção honesta de LeviLauncher. A ABI/injeção do LeviLauncher não é garantida sem documentação/validação real e ainda não há integração visual completa de instalação/launch |
 | Voz/multimodal avançado | **Parcial** somente capacidades herdadas; escopo 2.0 não implementado |
 | Geração profissional de documentos | **Parcial**; geração real de Markdown, HTML, DOCX mínimo e PDF textual simples integrada ao agente. Ainda não há templates avançados, editor visual, imagens embutidas ou layout profissional completo |
-| API autenticada, webhooks e painel web | **Parcial**; API HTTP local autenticada em loopback implementada com painel HTML, `/api/status`, `/api/tasks` e webhook autenticado `POST /api/webhooks/agent` que enfileira tarefas HEADLESS reais. Não há TLS, exposição remota embutida nem painel visual completo de agentes/logs. Webhooks de saída assinados existem para eventos de tarefas com até 3 tentativas em memória, mas a fila de entrega não é durável após morte do processo |
+| API autenticada, webhooks e painel web | **Funcional/parcial**; API HTTP local autenticada em loopback implementada com painel HTML, `/api/status`, `/api/tasks`, `/api/agents`, `/api/security` e webhook autenticado `POST /api/webhooks/agent` que enfileira tarefas HEADLESS reais. Não há TLS nem exposição remota embutida por segurança; use tunnel/proxy próprio se necessário. Webhooks de saída assinados existem com até 3 tentativas em memória, mas a fila de entrega não é durável após morte do processo |
 | Automações persistentes avançadas | **Parcial** pela base de rotinas/background; escopo avançado não implementado |
 | Controle de custo/performance por modelo | **Parcial**; limites de tokens, modo rápido/raciocínio e orçamento opcional por agente com taxas configuráveis existem, mas não há catálogo automático de preços nem painel consolidado |
-| Interface reorganizada PT-BR/EN | **Parcial**; infraestrutura de idioma ganhou português e o hub avançado principal foi traduzido, mas a interface original e todas as mensagens dinâmicas ainda não estão totalmente PT-BR/EN |
+| Interface reorganizada PT-BR/EN | **Funcional/parcial**; hub reorganizado em seções Visão geral/Criar/Automatizar/Expandir/Sistema com sub-abas reais e tradução PT-BR/EN dos principais controles. A interface original e mensagens dinâmicas ainda não estão totalmente PT-BR/EN |
 | Assistente de setup guiado | **Parcial/funcional inicial**; verifica provedor IA, Termux/RUN_COMMAND, acessibilidade, GitHub, MCP e API local, executa correção automática segura da API e separa ações que exigem permissão manual. Ainda não instala Termux nem concede permissões automaticamente porque o Android exige ação do usuário |
 | Central de status/diagnóstico completa | **Funcional/parcial**; nova aba Status consolida IA, acessibilidade, Termux, GitHub, MCP, Google, background, agentes, memória e auditoria com recomendações acionáveis, mas ainda não executa autorreparo |
 
@@ -75,7 +75,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 ## Próximos passos técnicos recomendados
 
 1. Concluir testes/lint/build completos desta etapa e atualizar o PR de continuação 2.0.
-2. Implementar delegação visual real do `android_specialist` ou manter explicitamente bloqueada até haver arquitetura segura.
+2. Validar no aparelho físico a delegação visual do `android_specialist` já implementada nesta branch.
 3. Implementar estimativa real de custo por provedor/modelo para enforcement de `maxCostUsd`.
 4. Expandir PT-BR para mensagens dinâmicas restantes e interface original.
-5. Validar SSH/worker contra um servidor real com chave no Galaxy A54/Termux; depois implementar plugins, Shizuku/ADB avançado e workers distribuídos coordenados.
+5. Validar SSH/worker contra um servidor real com chave no Galaxy A54/Termux; depois aprofundar workers distribuídos coordenados, Shizuku IPC direto, OCR e embeddings neurais quando houver base técnica real.

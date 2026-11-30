@@ -53,6 +53,8 @@ object LocalApiServerManager {
             tokenProvider = { token() },
             statusJson = { statusJson() },
             tasksJson = { tasksJson() },
+            agentsJson = { agentsJson() },
+            securityJson = { securityJson() },
             enqueueWebhookTask = { title, prompt, minutes ->
                 val record = AppGraph.backgroundTasks.enqueue(
                     title = title,
@@ -110,11 +112,43 @@ object LocalApiServerManager {
         return "{\"tasks\":[$body]}"
     }
 
+    suspend fun agentsJson(): String {
+        val cfg = AppGraph.multiAgent.load()
+        val body = cfg.profiles.joinToString(",") { p ->
+            buildJson(
+                manualEscape("id", p.id),
+                manualEscape("role", p.role.name),
+                manualEscape("enabled", p.enabled.toString()),
+                manualEscape("state", p.state.name),
+                manualEscape("model", p.modelOverride.ifBlank { "inherit" }),
+                manualEscape("last_action", p.lastActionSummary),
+                manualEscape("max_tokens", p.maxTokensPerRun.toString()),
+                manualEscape("max_tool_calls", p.maxToolCallsPerTurn.toString()),
+                manualEscape("cost_budget_usd", if (p.maxCostUsd > 0) p.maxCostUsd.toString() else "0"),
+            )
+        }
+        return "{\"single_agent_mode\":${cfg.singleAgentMode},\"max_concurrent_agents\":${cfg.maxConcurrentAgents},\"agents\":[$body]}"
+    }
+
+    suspend fun securityJson(): String {
+        val events = AppGraph.audit.load().take(80)
+        val body = events.joinToString(",") { e ->
+            buildJson(
+                manualEscape("timestamp_ms", e.timestampMs.toString()),
+                manualEscape("category", e.category),
+                manualEscape("action", e.action),
+                manualEscape("detail", e.detail),
+                manualEscape("allowed", e.allowed.toString()),
+            )
+        }
+        return "{\"events\":[$body]}"
+    }
+
     private fun manualEscape(key: String, value: String): Pair<String, String> = key to value
 
     private fun buildJson(vararg entries: Pair<String, String>): String =
         entries.joinToString(",", "{", "}") { (k, v) ->
-            val encoded = if (v.matches(Regex("-?\\d+")) || v == "true" || v == "false") v else "\"${escape(v)}\""
+            val encoded = if (v.matches(Regex("-?\\d+(\\.\\d+)?")) || v == "true" || v == "false") v else "\"${escape(v)}\""
             "\"$k\":$encoded"
         }
 
