@@ -91,6 +91,19 @@ class BackgroundTaskStore(
         }.sortedWith(compareByDescending<BackgroundTaskRecord> { it.priority }.thenBy { it.createdAtMs }).firstOrNull()
     }
 
+    /** Earliest future run time among queue states that should wake again; null when no timed wake is needed. */
+    suspend fun nextScheduledRunAtMs(): Long? = mutex.withLock {
+        ensureLoadedLocked()
+        val nowMs = now()
+        _tasks.value.filter { t ->
+            t.nextRunAtMs > nowMs && t.status in setOf(
+                BackgroundTaskStatus.QUEUED,
+                BackgroundTaskStatus.WAITING_NETWORK,
+                BackgroundTaskStatus.WAITING_SCREEN_UNLOCK,
+            )
+        }.minOfOrNull { it.nextRunAtMs }
+    }
+
     suspend fun update(taskId: String, transform: (BackgroundTaskRecord) -> BackgroundTaskRecord): BackgroundTaskRecord? = mutex.withLock {
         ensureLoadedLocked()
         var updated: BackgroundTaskRecord? = null

@@ -81,7 +81,13 @@ class AutonomousTaskService : Service() {
 
         while (true) {
             val unlocked = isScreenUnlocked()
-            val task = store.nextRunnable(unlocked) ?: break
+            val task = store.nextRunnable(unlocked)
+            if (task == null) {
+                store.nextScheduledRunAtMs()?.let { dueAt ->
+                    BackgroundTaskWorker.scheduleDelayedRecovery(applicationContext, dueAt - System.currentTimeMillis())
+                }
+                break
+            }
 
             if (isBatteryCriticallyLow()) {
                 store.update(task.id) {
