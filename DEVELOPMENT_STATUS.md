@@ -108,3 +108,12 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Scaffold gera C++/CMake real, build exige CMake/Ninja no Termux e empacotamento exige `.so` compilado em `native/arm64-v8a`.
 - LeviLauncher é apenas detectado via package manager; nenhuma ABI/injeção não documentada é simulada ou prometida.
 - Teste novo aprovado: `NativeModScaffoldTest`.
+
+## Continuação 2.0 — delegação visual Android e limite configurável
+
+- `android_specialist` agora executa ferramentas visuais reais (`get_screen`, `tap`, `type_text`, `batch`, `screenshot`, navegação etc.) quando delegado.
+- A delegação visual usa o mesmo executor/estado de tela e as mesmas confirmações/risco do assistente principal, além do mutex visual exclusivo já existente.
+- Perfis antigos são migrados para incluir nomes reais das ferramentas visuais.
+- Limite de tool calls por turno agora é configurável por agente na aba Agents (1–12), substituindo o valor fixo de 4.
+- Ainda exige teste físico no Galaxy A54 porque emulator/ambiente atual não reproduz fielmente permissões de acessibilidade, tela segura e bloqueio do Android.
+

@@ -603,6 +603,7 @@ class AgentRunner(
                                     },
                                     moduleFactory = {
                                         listOf(
+                                            deps.screen,
                                             com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                                             com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
                                             com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),

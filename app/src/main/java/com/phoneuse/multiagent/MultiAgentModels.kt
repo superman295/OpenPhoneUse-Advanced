@@ -32,6 +32,8 @@ data class AgentProfile(
     val instructions: String,
     val allowedTools: List<String> = emptyList(), // empty = all tools; otherwise prefix/exact match
     val maxTokensPerRun: Int = 60_000,
+    /** Maximum tool calls accepted from the model in one specialist turn; extra calls are explicitly reported as not run. */
+    val maxToolCallsPerTurn: Int = 4,
     /** USD budget for one delegated run; 0 disables budget enforcement. Provider prices change, so rates are explicit. */
     val maxCostUsd: Double = 0.0,
     /** User/provider-configured USD per 1M input tokens; 0 means this agent has no cost estimate. */
@@ -109,7 +111,7 @@ data class MultiAgentSettings(
                 role = AgentRole.ANDROID_SPECIALIST,
                 name = "Especialista Android",
                 instructions = "Operate the Android UI via AccessibilityService only when visual control is genuinely required, holding the exclusive UI mutex.",
-                allowedTools = listOf("tap", "type", "swipe", "scroll", "back", "home", "open_app", "screenshot", "screen"),
+                allowedTools = listOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps"),
             ),
         )
     }

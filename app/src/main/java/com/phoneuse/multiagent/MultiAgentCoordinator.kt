@@ -177,11 +177,17 @@ class MultiAgentCoordinator(
                     val loadedSettings = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
                     _settings.value = loadedSettings.copy(
                         profiles = loadedSettings.profiles.map { profile ->
-                            if (profile.id == "executor" && "termux_" in profile.allowedTools && "ssh_" !in profile.allowedTools) {
-                                profile.copy(allowedTools = profile.allowedTools + "ssh_")
-                            } else {
-                                profile
+                            var migrated = profile
+                            if (migrated.id == "executor" && "termux_" in migrated.allowedTools && "ssh_" !in migrated.allowedTools) {
+                                migrated = migrated.copy(allowedTools = migrated.allowedTools + "ssh_")
                             }
+                            if (migrated.id == "android_specialist" && "get_screen" !in migrated.allowedTools) {
+                                val visual = MultiAgentSettings.defaultProfiles().first { it.id == "android_specialist" }.allowedTools
+                                migrated = migrated.copy(
+                                    allowedTools = (migrated.allowedTools + visual).distinct(),
+                                )
+                            }
+                            migrated
                         },
                     )
                 }

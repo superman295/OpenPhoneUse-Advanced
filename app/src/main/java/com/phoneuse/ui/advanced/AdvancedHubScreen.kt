@@ -512,6 +512,7 @@ private fun AgentsTab() {
                     var provider by remember(p.id) { mutableStateOf(p.providerOverride) }
                     var model by remember(p.id) { mutableStateOf(p.modelOverride) }
                     var tokenLimit by remember(p.id) { mutableStateOf(p.maxTokensPerRun.toString()) }
+                    var maxCalls by remember(p.id) { mutableStateOf(p.maxToolCallsPerTurn.toString()) }
                     var costLimit by remember(p.id) { mutableStateOf(p.maxCostUsd.toString()) }
                     var inputRate by remember(p.id) { mutableStateOf(p.inputCostPerMillionUsd.toString()) }
                     var outputRate by remember(p.id) { mutableStateOf(p.outputCostPerMillionUsd.toString()) }
@@ -536,6 +537,13 @@ private fun AgentsTab() {
                             value = tokenLimit,
                             onValueChange = { tokenLimit = it.filter(Char::isDigit) },
                             label = { Text(hubTr("Max tokens per delegated run", "Máximo de tokens por execução delegada")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = maxCalls,
+                            onValueChange = { maxCalls = it },
+                            label = { Text(hubTr("Tool calls per turn (1-12)", "Chamadas de ferramentas por turno (1-12)")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -574,13 +582,15 @@ private fun AgentsTab() {
                                 val cost = costLimit.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 100.0)
                                 val inRate = inputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
                                 val outRate = outputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
-                                if (validProvider && tokens != null && cost != null && inRate != null && outRate != null) {
+                                val callsLimit = maxCalls.toIntOrNull()?.takeIf { it in 1..12 }
+                                if (validProvider && tokens != null && callsLimit != null && cost != null && inRate != null && outRate != null) {
                                     scope.launch {
                                         AppGraph.multiAgent.updateProfile(p.id) {
                                             it.copy(
                                                 providerOverride = provider.trim().uppercase(),
                                                 modelOverride = model.trim(),
                                                 maxTokensPerRun = tokens,
+                                                maxToolCallsPerTurn = callsLimit,
                                                 maxCostUsd = cost,
                                                 inputCostPerMillionUsd = inRate,
                                                 outputCostPerMillionUsd = outRate,
@@ -598,6 +608,7 @@ private fun AgentsTab() {
                             provider = p.providerOverride
                             model = p.modelOverride
                             tokenLimit = p.maxTokensPerRun.toString()
+                            maxCalls = p.maxToolCallsPerTurn.toString()
                             instructions = p.instructions
                             editing = true
                         }) { Text(hubTr("Configure", "Configurar")) }
