@@ -2,6 +2,7 @@
 <!-- The widget picker's preview of memory (static; the widget itself is drawn by Glance): the label with the round
      ink add button, the two newest memories and the count. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_preview_bg"
@@ -30,7 +31,7 @@
             android:contentDescription="@string/widget_memory_preview"
             android:padding="13dp"
             android:src="@drawable/ic_widget_add"
-            android:tint="@color/widget_preview_on_ink" />
+            app:tint="@color/widget_preview_on_ink" />
     </LinearLayout>
 
     <TextView
