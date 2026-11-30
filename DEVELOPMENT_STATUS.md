@@ -3,7 +3,7 @@
 
 Removida combinação inválida de expedited+battery constraints e adicionado tipo foreground `dataSync` à promoção do worker no Android 10+.
 
-Validação local 3.1.3: 1.676 testes, 0 falhas, 0 erros, 1 skipped; lint e assembleRelease assinado aprovados. SHA-256 do APK: .
+Validação local 3.1.3: 1.676 testes, 0 falhas, 0 erros, 1 skipped; lint e assembleRelease assinado aprovados. SHA-256 do APK: `582345c9d774a211e8dcaa569f58fe6f925a858fa8ea317cb572e4a52d0254ee`.
 
 ## Atualização 3.1.2 — robustez final de API/background/CSV (2026-11-30)
 

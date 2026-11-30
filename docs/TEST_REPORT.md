@@ -4,10 +4,10 @@
 
 | Verificação | Resultado |
 |---|---:|
-|  | **1.676 testes, 0 falhas, 0 erros, 1 skipped** |
-|  /  /  | **Aprovados** |
-| SHA-256 do APK final |  |
-| Certificado V2 |  preservado |
+| `:app:testDebugUnitTest` | **1.676 testes, 0 falhas, 0 erros, 1 skipped** |
+| `:app:lintDebug` / `:app:lintRelease` / `:app:assembleRelease` | **Aprovados** |
+| SHA-256 do APK final | `582345c9d774a211e8dcaa569f58fe6f925a858fa8ea317cb572e4a52d0254ee` |
+| Certificado V2 | `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` preservado |
 
 Inclui correções de interface/economia/background e todos os achados de segurança/robustez da revisão. Limitações: sem validação física no Galaxy A54/provedores reais; WorkManager/segundo plano seguem restrições Android/One UI e não garantem horário exato.
 
