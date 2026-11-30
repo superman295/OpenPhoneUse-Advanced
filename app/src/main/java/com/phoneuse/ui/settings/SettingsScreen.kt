@@ -200,6 +200,7 @@ fun SettingsScreen(
     val fontSize by settings.fontSize.collectAsState(FontSize.DEFAULT)
     val unfolded by settings.unfoldedLayout.collectAsState(UnfoldedLayout.SIDE_BY_SIDE)
     val voice by settings.voiceLanguage.collectAsState(SettingsStore.DEFAULT_VOICE_LANGUAGE)
+    val appLanguage by settings.appLanguage.collectAsState("auto")
     val readAloud by settings.readAloud.collectAsState(false)
     val screenContent by settings.screenContent.collectAsState(ScreenContent.ALL)
 
@@ -321,6 +322,7 @@ fun SettingsScreen(
                 ValueRow(tr("Theme", "테마"), THEME_OPTIONS.first { it.first == theme }.second, onClick = { themeDialog = true }, first = true)
                 ValueRow(tr("Text size", "글자 크기"), label(FONT_LABELS, fontSize), onClick = { choice = Choice.FONT })
                 ValueRow(tr("On the unfolded screen", "펼친 화면에서"), label(UNFOLDED_LABELS, unfolded), onClick = { choice = Choice.UNFOLDED })
+                ValueRow(tr("Interface language", "앱 언어", "Idioma da interface"), label(APP_LANGUAGE_LABELS, appLanguage), onClick = { choice = Choice.APP_LANGUAGE })
                 ValueRow(tr("Speak by voice", "음성으로 말하기"), label(VOICE_LABELS, voice), onClick = { choice = Choice.VOICE })
                 SwitchRow(tr("Read answers aloud", "답 소리 내어 읽기"), tr("Reads the answer when a task finishes", "작업이 끝나면 답을 읽어 줘요"), readAloud) { v -> scope.launch { settings.setReadAloud(v) } }
             }
@@ -448,6 +450,13 @@ fun SettingsScreen(
             Choice.FONT -> ChoiceDialog(tr("Text size", "글자 크기"), FONT_LABELS, fontSize, close) { v -> scope.launch { settings.setFontSize(v) } }
             Choice.UNFOLDED -> ChoiceDialog(tr("On the unfolded screen", "펼친 화면에서"), UNFOLDED_LABELS, unfolded, close) { v -> scope.launch { settings.setUnfoldedLayout(v) } }
             Choice.VOICE -> ChoiceDialog(tr("Speak by voice", "음성으로 말하기"), VOICE_LABELS, voice, close) { v -> scope.launch { settings.setVoiceLanguage(v) } }
+            Choice.APP_LANGUAGE -> ChoiceDialog(
+                tr("Interface language", "앱 언어", "Idioma da interface"),
+                APP_LANGUAGE_LABELS,
+                appLanguage,
+                close,
+                note = tr("Portuguese uses the built-in offline translation catalog; dynamic values and some technical messages can remain in English.", "포르투갈어는 내장 오프라인 번역 카탈로그를 사용해요. 동적인 값과 일부 기술 메시지는 영어로 남을 수 있어요.", "O português usa o catálogo offline integrado; valores dinâmicos e algumas mensagens técnicas podem permanecer em inglês."),
+            ) { v -> scope.launch { settings.setAppLanguage(v) } }
             Choice.SCREEN -> ChoiceDialog(
                 tr("Screen content sent to the model", "모델에 보내는 화면 내용"), SCREEN_LABELS, screenContent, close,
                 note = tr("With ‘Text only’, no screenshots are sent, just the text and structure of the screen. Screens made only of images get harder to handle.", "‘글자만’이면 화면 캡처는 보내지 않고 화면의 글자와 구조만 보내요. 그림으로만 된 화면은 다루기 어려워져요."),

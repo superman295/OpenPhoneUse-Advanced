@@ -98,6 +98,8 @@ class ToolExecutor(
     registry: (ToolDeps) -> List<ToolModule> = ToolRegistry::modules,
     /** Provider/model-specific cap for schemas sent in one model call; full registry remains dynamically discoverable. */
     maxOfferedTools: Int = 128,
+    /** Manual chat-side feature switches. Empty in automatic mode: relevance selection still chooses tools per task. */
+    private val disabledFeatureGroups: Set<String> = emptySet(),
 ) {
     /**
      * The gate for every confirmation the setting may skip; send_sms keeps [gate] (it always asks). Decided at each
@@ -249,13 +251,24 @@ class ToolExecutor(
     private val activatedToolNames = LinkedHashSet<String>()
     @Volatile private var dynamicToolLimit = maxOfferedTools.coerceIn(16, 512)
     @Volatile private var taskQuery = ""
+    @Volatile private var simpleConversation = false
 
     val registeredToolCount: Int get() = specs.size
     val activeToolCount: Int get() = modelSpecs.size
 
     /** Tools actually sent to the model now; search_tools can expand this set in later turns. */
+    private fun enabled(spec: ToolSpec): Boolean = !FeatureToggles.isDisabled(spec.name, disabledFeatureGroups)
+
     val modelSpecs: List<ToolSpec> get() {
-        val selected = ToolSelection.select(specs, taskQuery, activatedToolNames, dynamicToolLimit)
+        if (simpleConversation) {
+            val search = listOfNotNull(specs.firstOrNull { it.name == ToolSelection.SEARCH_TOOL } ?: ToolSelection.searchSpec)
+            val activated = specs.filter { it.name in activatedToolNames && it.name != ToolSelection.SEARCH_TOOL && enabled(it) }
+            val minimal = ToolSelection.dedupe(search + activated).take(24)
+            ToolExecutor.diagnostics.value = ToolExecutor.ToolDiagnostics(specs.size, minimal.size, dynamicToolLimit)
+            return minimal
+        }
+        val enabledSpecs = specs.filter(::enabled)
+        val selected = ToolSelection.select(enabledSpecs, taskQuery, activatedToolNames, dynamicToolLimit)
         ToolExecutor.diagnostics.value = ToolExecutor.ToolDiagnostics(specs.size, selected.size, dynamicToolLimit)
         return selected
     }
@@ -263,6 +276,7 @@ class ToolExecutor(
     fun selectForTask(query: String, limit: Int = dynamicToolLimit) {
         taskQuery = query.take(2_000)
         dynamicToolLimit = limit.coerceIn(16, 512)
+        simpleConversation = ToolSelection.simpleConversation(query)
     }
 
     /** Halve the offered-tool cap after a provider tool-count error; returns false when already minimal. */
@@ -358,6 +372,9 @@ class ToolExecutor(
                 // An element number or point chosen before any screen was seen (a guess, or one remembered from an
                 // earlier run) would hit whatever is there now: show the screen instead.
                 return screenResult("STOPPED: $UNSEEN Nothing was done.", refresh())
+            }
+            if (FeatureToggles.isDisabled(call.name, disabledFeatureGroups)) {
+                return error("tool ${call.name} is disabled in the chat feature panel")
             }
             if (call.name == ToolSelection.SEARCH_TOOL) return discoverTools(args)
             val screen = current ?: if (call.name in SCREEN_TOOLS) refresh() else null

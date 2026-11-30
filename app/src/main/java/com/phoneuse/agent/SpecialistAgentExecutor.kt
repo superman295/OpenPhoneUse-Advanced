@@ -26,6 +26,7 @@ class SpecialistAgentExecutor(
     private val audit: AuditLogStore? = null,
     private val maxSteps: Int = 8,
     private val maxToolsPerModel: Int = 128,
+    private val disabledFeatureGroups: Set<String> = emptySet(),
 ) {
     data class Request(
         val agentId: String,
@@ -75,7 +76,8 @@ class SpecialistAgentExecutor(
             .distinctBy { it.name }
             .filter { it.name != "agent_delegate" }
             .filter { if (profile.role.requiresUiControl) true else it.name !in ToolExecutor.DEVICE_TOOLS }
-            .filter { coordinator.isToolAllowed(profile, it.name) } + ToolSelection.searchSpec).distinctBy { it.name }.toMutableList()
+            .filter { coordinator.isToolAllowed(profile, it.name) }
+            .filter { !FeatureToggles.isDisabled(it.name, disabledFeatureGroups) } + ToolSelection.searchSpec).distinctBy { it.name }.toMutableList()
         val query = task.title + "\n" + task.prompt
         var toolCap = maxToolsPerModel.coerceIn(16, 512)
         val activated = LinkedHashSet<String>()
@@ -174,6 +176,7 @@ class SpecialistAgentExecutor(
         task: MultiAgentCoordinator.DelegatedTask,
         toolContext: SpecialistToolContext,
     ): String {
+        if (FeatureToggles.isDisabled(call.name, disabledFeatureGroups)) return "ERROR: tool ${call.name} is disabled in the chat feature panel"
         if (specs.none { it.name == call.name }) return "ERROR: tool ${call.name} is not allowed for agent ${profile.id}"
         if (call.name in WRITE_TOOLS && task.targetFiles.isEmpty()) {
             return "ERROR: ${call.name} requires the delegation to declare target_files so concurrent edits can be locked"

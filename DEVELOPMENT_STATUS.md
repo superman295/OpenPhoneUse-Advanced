@@ -1,4 +1,22 @@
 
+## Atualização 3.0.1 — tokens, funções, português e retrato (2026-11-30)
+
+Implementado sobre a 3.0.0 sem remover funcionalidades:
+
+- estimador conservador de tokens e orçamento dinâmico por provedor/modelo;
+- limites ITPM/TPM/RPM/RPD configuráveis na aba Status e padrão conservador Groq/qwen de 7.000 ITPM/TPM, 30 RPM e 14.400 RPD;
+- fila contábil compartilhada no processo entre agente principal, helper, especialistas e benchmark, com espera pela janela de minuto e erro local quando RPD ou orçamento máximo é insuficiente;
+- ajuste pré-envio com adiamento de esquemas para `search_tools`, compactação de saídas antigas, memória, raciocínio, imagens e instruções, preservando turnos completos para não quebrar pares call/output;
+- conversas simples com prompt compacto, sem memória/web search e apenas descoberta sob demanda; entradas grandes do usuário/anexos são compactadas preservando início e fim quando necessário;
+- modo econômico real, teto de ferramentas reduzido para 64 e fallback configurável preservado;
+- aba lateral expansível no chat para ligar/desligar grupos de funções em modo manual, com seleção automática dinâmica preservada no modo automático;
+- seletor de idioma e catálogo offline amplo de tradução PT-BR para textos estáticos legados;
+- correção de overflow horizontal em retrato nas principais linhas de chips/ações do hub e empilhamento dos campos de limites.
+
+Limitações honestas: estimativas não usam o tokenizador nativo da Groq; a contabilidade de minuto/dia é local ao processo e reinicia se o app morrer; a tradução automática offline cobre 921 textos estáticos, mas algumas mensagens dinâmicas/técnicas e valores interpolados ainda podem aparecer em inglês; validação real contra a conta Groq do usuário ainda depende do dispositivo/credencial.
+
+Validação local 3.0.1: 1.674 testes, 0 falhas, 0 erros, 1 skipped; lintDebug/lintRelease e assembleRelease assinado aprovados. SHA-256 do APK: `afbccad7bd9cbec4dbb9f1b3d3c0d0ab92c5fa5b99f8142602304a50a56e0a00`.
+
 ## Atualização 3.0.0 — Inteligência coletiva (2026-11-30)
 
 Implementado sobre a correção 2.0.1 sem remover funcionalidades:

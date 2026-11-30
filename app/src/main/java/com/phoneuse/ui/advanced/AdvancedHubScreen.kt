@@ -1,6 +1,7 @@
 package com.phoneuse.ui.advanced
 
 import android.os.Environment
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -258,6 +260,13 @@ private fun StatusTab() {
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
     val autonomyLevel by AppGraph.settings.autonomyLevel.collectAsState(initial = 2)
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
+    val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
+    val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
+    val tokenPanel by com.phoneuse.model.TokenBudgetManager.panel.collectAsState()
+    var itpmInput by remember { mutableStateOf("") }
+    var tpmInput by remember { mutableStateOf("") }
+    var rpmInput by remember { mutableStateOf("") }
+    var rpdInput by remember { mutableStateOf("") }
 
     suspend fun refresh() {
         AppGraph.connectors.store.load()
@@ -278,6 +287,15 @@ private fun StatusTab() {
             val model = AppGraph.settings.modelFor(mode).first()
             AppGraph.settings.effectiveToolLimit(mode, model)
         }.getOrDefault(128)
+        runCatching {
+            val mode = AppGraph.settings.authMode.first()
+            val model = AppGraph.settings.modelFor(mode).first()
+            val limits = AppGraph.settings.effectiveRateLimits(mode, model)
+            itpmInput = limits.inputTokensPerMinute.takeIf { it > 0 }?.toString() ?: ""
+            tpmInput = limits.totalTokensPerMinute.takeIf { it > 0 }?.toString() ?: ""
+            rpmInput = limits.requestsPerMinute.takeIf { it > 0 }?.toString() ?: ""
+            rpdInput = limits.requestsPerDay.takeIf { it > 0 }?.toString() ?: ""
+        }
         usageSummary = runCatching {
             AppGraph.usage.daily(7).joinToString("\n") { day ->
                 "${day.date}: ${day.total} requests, in=${day.inputTokens}, out=${day.outputTokens}"
@@ -309,7 +327,7 @@ private fun StatusTab() {
                         listOf(OperationMode.FAST, OperationMode.BALANCED, OperationMode.ADVANCED, OperationMode.MULTIAGENT),
                         listOf(OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS, OperationMode.CUSTOM),
                     ).forEach { rowModes ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             rowModes.forEach { mode ->
                                 val label = modeLabels.getValue(mode)
                                 FilterChip(
@@ -322,7 +340,7 @@ private fun StatusTab() {
                     }
                     Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Autonomy level", "Nível de autonomia"), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         listOf(1 to ("Supervised" to "Supervisionado"), 2 to ("Balanced" to "Equilibrado"), 3 to ("Prolonged" to "Prolongado")).forEach { (level, label) ->
                             FilterChip(
                                 selected = autonomyLevel == level,
@@ -355,6 +373,47 @@ private fun StatusTab() {
                     }
                     val toolDiag by com.phoneuse.agent.ToolExecutor.diagnostics.collectAsState()
                     Text(hubTr("Registered/selected/sent-cap: ${toolDiag.registered}/${toolDiag.selected}/${toolDiag.cap}", "Registradas/selecionadas/limite enviado: ${toolDiag.registered}/${toolDiag.selected}/${toolDiag.cap}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    HorizontalDivider()
+                    Text(hubTr("Interface language", "Idioma da interface"), style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf("auto" to hubTr("Automatic", "Automático"), "pt" to "Português", "en" to "English").forEach { (value, label) ->
+                            FilterChip(
+                                selected = appLanguage == value,
+                                onClick = { scope.launch { AppGraph.settings.setAppLanguage(value) } },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    Text(hubTr("Portuguese uses the built-in offline translation catalog; dynamic proper names and values remain unchanged.", "O português usa o catálogo offline integrado; nomes próprios e valores dinâmicos permanecem inalterados."), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(hubTr("Token budget and request composition", "Orçamento de tokens e composição da requisição"), style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Economy mode", "Modo econômico"), style = MaterialTheme.typography.bodyMedium)
+                            Text(hubTr("Uses stricter local budgeting and compaction for free or tightly limited APIs.", "Usa orçamento local e compactação mais rígidos para APIs gratuitas ou muito limitadas."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = economyMode, onCheckedChange = { scope.launch { AppGraph.settings.setEconomyMode(it) } })
+                    }
+                    Text(hubTr("Leave a field empty for provider default/unlimited. Groq-compatible qwen endpoints default to 7000 ITPM/TPM, 30 RPM and 14400 RPD.", "Deixe um campo vazio para padrão do provedor/ilimitado. Endpoints Groq compatíveis qwen usam por padrão 7000 ITPM/TPM, 30 RPM e 14400 RPD."), style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = itpmInput, onValueChange = { itpmInput = it.filter(Char::isDigit).take(6) }, label = { Text("ITPM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = tpmInput, onValueChange = { tpmInput = it.filter(Char::isDigit).take(6) }, label = { Text("TPM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = rpmInput, onValueChange = { rpmInput = it.filter(Char::isDigit).take(5) }, label = { Text("RPM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = rpdInput, onValueChange = { rpdInput = it.filter(Char::isDigit).take(6) }, label = { Text("RPD") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    }
+                    Button(onClick = {
+                        scope.launch {
+                            val mode = AppGraph.settings.authMode.first()
+                            val model = AppGraph.settings.modelFor(mode).first()
+                            AppGraph.settings.setRateLimit(mode, model, "itpm", itpmInput.toIntOrNull())
+                            AppGraph.settings.setRateLimit(mode, model, "tpm", tpmInput.toIntOrNull())
+                            AppGraph.settings.setRateLimit(mode, model, "rpm", rpmInput.toIntOrNull())
+                            AppGraph.settings.setRateLimit(mode, model, "rpd", rpdInput.toIntOrNull())
+                            refresh()
+                        }
+                    }) { Text(hubTr("Save token limits", "Salvar limites de tokens")) }
+                    Text(hubTr("Estimated request: total ${tokenPanel.fitted.inputTotal} (before ${tokenPanel.breakdown.inputTotal}) · instructions ${tokenPanel.fitted.instructions}, conversation ${tokenPanel.fitted.conversation}, memory ${tokenPanel.fitted.memory}, tools ${tokenPanel.fitted.tools}, images ${tokenPanel.fitted.images}, reasoning ${tokenPanel.fitted.reasoning}", "Requisição estimada: total ${tokenPanel.fitted.inputTotal} (antes ${tokenPanel.breakdown.inputTotal}) · instruções ${tokenPanel.fitted.instructions}, conversa ${tokenPanel.fitted.conversation}, memória ${tokenPanel.fitted.memory}, ferramentas ${tokenPanel.fitted.tools}, imagens ${tokenPanel.fitted.images}, raciocínio ${tokenPanel.fitted.reasoning}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    Text(hubTr("Shared minute/day use: in=${tokenPanel.minuteInput}, total=${tokenPanel.minuteTotal}, rpm=${tokenPanel.minuteRequests}, rpd=${tokenPanel.dayRequests}. Compactions: ${tokenPanel.actions.joinToString().ifBlank { "none" }}", "Uso compartilhado minuto/dia: entrada=${tokenPanel.minuteInput}, total=${tokenPanel.minuteTotal}, rpm=${tokenPanel.minuteRequests}, rpd=${tokenPanel.dayRequests}. Compactações: ${tokenPanel.actions.joinToString().ifBlank { "nenhuma" }}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(hubTr("Provider fallback", "Fallback entre provedores"), style = MaterialTheme.typography.bodyMedium)
@@ -604,7 +663,7 @@ private fun BackgroundTab() {
                     Text(hubTr("Persistent Background Task Queue", "Fila persistente de tarefas em segundo plano"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(hubTr("Task title", "Título da tarefa")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text(hubTr("Autonomous task prompt", "Instrução da tarefa autônoma")) }, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = headless, onClick = { headless = true }, label = { Text(hubTr("HEADLESS (Screen-off OK)", "HEADLESS (funciona com tela apagada)")) })
                         FilterChip(selected = !headless, onClick = { headless = false }, label = { Text("UI_DEPENDENT") })
                     }
@@ -905,7 +964,7 @@ private fun MemoryTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Scoped Memory (Global / Project / Agent / Decisions)", "Memória por escopo (Global / Projeto / Agente / Decisões)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(MemoryScope.GLOBAL, MemoryScope.PROJECT, MemoryScope.DECISION, MemoryScope.SOLVED_ISSUE).forEach { sc ->
                             FilterChip(selected = selectedScope == sc, onClick = { selectedScope = sc }, label = { Text(scopeLabel(sc)) })
                         }
@@ -1066,14 +1125,14 @@ private fun RemoteSshTab() {
                     Text(server.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text("${server.username}@${server.host}:${server.port}", style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Key: ${server.keyPath.ifBlank { "default/agent" }} | Dir: ${server.defaultWorkingDir.ifBlank { "-" }}", "Chave: ${server.keyPath.ifBlank { "padrão/agente" }} | Diretório: ${server.defaultWorkingDir.ifBlank { "-" }}"), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy, onClick = {
                             editingId = server.id; name = server.name; host = server.host; port = server.port.toString(); username = server.username; keyPath = server.keyPath; workDir = server.defaultWorkingDir
                         }) { Text(hubTr("Edit", "Editar")) }
                         OutlinedButton(enabled = !busy, onClick = { runSshCommand(RemoteSshSupport.scanHostCommand(server.host, server.port), 20) }) { Text(hubTr("Scan key", "Escanear chave")) }
                         OutlinedButton(enabled = !busy && fingerprint.startsWith("SHA256:"), onClick = { runSshCommand(RemoteSshSupport.trustHostCommand(server.host, server.port, fingerprint.trim()), 20) }) { Text(hubTr("Trust key", "Confiar chave")) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy, onClick = { runSshCommand(RemoteSshSupport.sshCommand(server, "echo ssh_ok && hostname && whoami"), 25) }) { Text(hubTr("Test SSH", "Testar SSH")) }
                         OutlinedButton(enabled = !busy, onClick = {
                             scope.launch {
@@ -1366,7 +1425,7 @@ private fun IdeTab() {
                     Text(hubTr("Editor", "Editor"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = editorPath, onValueChange = { editorPath = it }, label = { Text(hubTr("File path", "Caminho do arquivo")) }, modifier = Modifier.fillMaxWidth())
                     if (openTabPaths.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             openTabPaths.takeLast(6).forEach { path ->
                                 val name = path.substringAfterLast('/')
                                 FilterChip(

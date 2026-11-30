@@ -153,6 +153,7 @@ object AppGraph {
         // Runs at every start and does nothing once they are gone; a failure just tries again next start.
         scope.launch { runCatching { settings.dropRetiredSecrets() } }
         scope.launch { runCatching { settings.dropRetiredPrefs() } }
+        scope.launch { settings.appLanguage.collectLatest { com.phoneuse.i18n.Lang.setPreference(it) } }
         // A failed read falls back to the system theme, and so does a read that takes too long: the activity holds
         // its first frame until this is known, so it must never stay null.
         val theme = MutableStateFlow<ThemeMode?>(null)

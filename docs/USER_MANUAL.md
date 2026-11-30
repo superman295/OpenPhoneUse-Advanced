@@ -2,6 +2,10 @@
 
 ### Limite dinâmico de ferramentas (2.0.1)
 
+Na aba **Status**, os campos **ITPM/TPM/RPM/RPD** configuram o orçamento local por provedor/modelo. Para endpoints Groq/qwen compatíveis o padrão automático é 7.000 tokens de entrada por minuto, 7.000 tokens totais por minuto, 30 requisições por minuto e 14.400 requisições por dia. O painel abaixo mostra a estimativa da última requisição por componente e o uso compartilhado da janela. O **modo econômico** reduz ferramentas/limites para APIs gratuitas. A contabilidade é local ao processo; se o Android encerrar o app, a janela recomeça.
+
+No chat, abra o menu lateral e expanda **Funções da IA**. Em modo automático a IA escolhe dinamicamente as capacidades relevantes; em modo manual cada grupo pode ser desligado e o bloqueio vale para o agente principal e especialistas. Em **Idioma da interface**, escolha Automático, Português ou English. A tradução portuguesa cobre textos estáticos; alguns valores dinâmicos/técnicos podem continuar em inglês.
+
 Na aba **Status**, o campo **Provider/model cap** configura quantos esquemas de ferramentas podem ser enviados em uma chamada para o provedor/modelo atual. Para provedores compatíveis com OpenAI o aplicativo impõe no máximo 128. Isso não desinstala ferramentas: o registro completo continua disponível e a IA pode chamar `search_tools` durante a execução para descobrir capacidades adicionais, inclusive ferramentas MCP carregadas sob demanda. O painel mostra os contadores de ferramentas registradas, selecionadas e o limite usado.
 
 ### Inteligência coletiva e benchmark (3.0)

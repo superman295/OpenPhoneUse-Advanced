@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.phoneuse.agent.AnswerLength
 import com.phoneuse.agent.Personalization
+import com.phoneuse.model.RateLimits
 import com.phoneuse.security.KeystoreSecretBox
 import com.phoneuse.security.SecretBox
 import kotlinx.coroutines.Dispatchers
@@ -136,6 +137,88 @@ class SettingsStore internal constructor(
 
     suspend fun setMaxToolsPerModel(v: Int) {
         store.edit { it[MAX_TOOLS_PER_MODEL] = v.coerceIn(16, 512) }
+    }
+
+
+    /** Economy mode: stricter local token budgeting/compaction for free or tightly rate-limited APIs. */
+    val economyMode: Flow<Boolean> = store.data.map { it[ECONOMY_MODE] ?: false }
+
+    /** Interface language preference: auto, pt or en. */
+    val appLanguage: Flow<String> = store.data.map { it[APP_LANGUAGE] ?: "auto" }
+
+    suspend fun setAppLanguage(language: String) {
+        store.edit { it[APP_LANGUAGE] = if (language in setOf("pt", "en")) language else "auto" }
+    }
+
+    suspend fun setEconomyMode(enabled: Boolean) {
+        store.edit { it[ECONOMY_MODE] = enabled }
+    }
+
+    private fun rateKey(kind: String, mode: AuthMode, model: String): androidx.datastore.preferences.core.Preferences.Key<Int> {
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        return intPreferencesKey("rate_${kind}_${mode.name}_$cleanModel")
+    }
+
+    /**
+     * Effective shared rate budget for a provider/model. Explicit per-model values win over provider defaults;
+     * zero means unlimited. Groq-compatible qwen endpoints default to the user's observed free-tier 7,000 ITPM.
+     */
+    suspend fun effectiveRateLimits(mode: AuthMode, model: String): RateLimits {
+        val prefs = store.data.first()
+        fun read(kind: String): Int {
+            val modelValue = prefs[rateKey(kind, mode, model)]
+            if (modelValue != null) return modelValue.coerceAtLeast(0)
+            val providerValue = prefs[intPreferencesKey("rate_${kind}_${mode.name}")]
+            if (providerValue != null) return providerValue.coerceAtLeast(0)
+            return 0
+        }
+        var limits = RateLimits(read("itpm"), read("tpm"), read("rpm"), read("rpd"))
+        val groqLike = mode == AuthMode.COMPATIBLE &&
+            ((compatibleBaseUrl.first().contains("groq", ignoreCase = true)) || model.startsWith("qwen/", ignoreCase = true))
+        if (groqLike) {
+            limits = RateLimits(
+                inputTokensPerMinute = limits.inputTokensPerMinute.takeIf { it > 0 } ?: 7_000,
+                totalTokensPerMinute = limits.totalTokensPerMinute.takeIf { it > 0 } ?: 7_000,
+                requestsPerMinute = limits.requestsPerMinute.takeIf { it > 0 } ?: 30,
+                requestsPerDay = limits.requestsPerDay.takeIf { it > 0 } ?: 14_400,
+            )
+        } else if (prefs[ECONOMY_MODE] == true && mode == AuthMode.COMPATIBLE) {
+            limits = RateLimits(
+                inputTokensPerMinute = limits.inputTokensPerMinute.takeIf { it > 0 } ?: 6_000,
+                totalTokensPerMinute = limits.totalTokensPerMinute.takeIf { it > 0 } ?: 6_000,
+                requestsPerMinute = limits.requestsPerMinute.takeIf { it > 0 } ?: 20,
+                requestsPerDay = limits.requestsPerDay.takeIf { it > 0 } ?: 5_000,
+            )
+        }
+        return limits
+    }
+
+    /** Saves one rate budget dimension for [mode]/[model]; kinds: itpm, tpm, rpm, rpd. Null restores auto/default. */
+    suspend fun setRateLimit(mode: AuthMode, model: String, kind: String, value: Int?) {
+        require(kind in setOf("itpm", "tpm", "rpm", "rpd"))
+        val key = rateKey(kind, mode, model)
+        store.edit { prefs ->
+            if (value == null) prefs.remove(key) else prefs[key] = value.coerceAtLeast(0)
+        }
+    }
+
+    /** Manual feature switches in the chat side panel; automatic mode uses dynamic relevance instead of hard disables. */
+    val featureManualMode: Flow<Boolean> = store.data.map { it[FEATURE_MANUAL_MODE] ?: false }
+
+    suspend fun setFeatureManualMode(enabled: Boolean) {
+        store.edit { it[FEATURE_MANUAL_MODE] = enabled }
+    }
+
+    val disabledFeatureGroups: Flow<Set<String>> = store.data.map { prefs ->
+        prefs[DISABLED_FEATURE_GROUPS].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    suspend fun setFeatureGroupDisabled(group: String, disabled: Boolean) {
+        store.edit { prefs ->
+            val cur = prefs[DISABLED_FEATURE_GROUPS].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (disabled) cur += group else cur -= group
+            prefs[DISABLED_FEATURE_GROUPS] = cur.sorted().joinToString(",")
+        }
     }
 
     /** Opt-in cross-provider fallback for failures before any output. Off by default for provider/data routing consent. */
@@ -506,6 +589,10 @@ class SettingsStore internal constructor(
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
         private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
+        private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
+        private val APP_LANGUAGE = stringPreferencesKey("app_language")
+        private val FEATURE_MANUAL_MODE = booleanPreferencesKey("feature_manual_mode")
+        private val DISABLED_FEATURE_GROUPS = stringPreferencesKey("disabled_feature_groups")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")
         private val AUTO_REMEMBER = booleanPreferencesKey("auto_remember")
         private val CALL_NAME = stringPreferencesKey("call_name")

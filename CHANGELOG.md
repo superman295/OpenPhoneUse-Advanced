@@ -2,6 +2,18 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.0.1] - 2026-11-30
+
+### Correção de orçamento de tokens, idioma e retrato
+- Adicionado estimador offline e painel de composição da requisição por instruções, conversa, memória, ferramentas, imagens e raciocínio; valores são estimativas conservadoras, não tokenização nativa do provedor.
+- Adicionados limites ITPM/TPM/RPM/RPD por provedor/modelo, fila contábil compartilhada entre agente principal, helper, especialistas e benchmarks, espera por janela de minuto, erro local para orçamento diário esgotado e integração com fallback configurável.
+- Endpoint compatível Groq/qwen recebe padrão conservador de 7.000 ITPM/TPM, 30 RPM e 14.400 RPD; modo econômico aplica limites mais rígidos e reduz o teto de ferramentas para 64.
+- Requisições agora são ajustadas antes do envio: esquemas menos relevantes são adiados para `search_tools`, saídas antigas/memórias/raciocínio são compactados, imagens antigas são omitidas e instruções verbosas recebem compactação central preservando regras de segurança e o trecho operacional final.
+- Conversas simples usam prompt compacto, sem memória/web search e apenas `search_tools` como recuperação sob demanda; ferramentas descobertas durante a conversa passam a ser oferecidas sem reintroduzir todo o registro.
+- Adicionada aba lateral expansível **Funções da IA** no chat com modo automático/manual e interruptores por grupos reais de capacidades; o modo manual bloqueia ferramentas no agente principal e nos especialistas.
+- Adicionado seletor de idioma Automático/Português/English e catálogo offline com 921 textos estáticos traduzidos para português; textos dinâmicos, nomes próprios e algumas mensagens técnicas ainda podem permanecer em inglês.
+- Corrigidos pontos de overflow em retrato no hub: chips de modo/autonomia/idioma, ações SSH, escopos de memória, modo de tarefas e abas do IDE agora podem rolar horizontalmente; campos ITPM/TPM/RPM/RPD ficam empilhados em largura total.
+
 ## [3.0.0] - 2026-11-30
 
 ### Inteligência coletiva

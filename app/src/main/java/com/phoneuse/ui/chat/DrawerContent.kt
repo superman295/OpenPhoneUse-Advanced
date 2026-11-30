@@ -29,7 +29,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +48,76 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoneuse.agent.FeatureToggles
+import com.phoneuse.app.AppGraph
 import com.phoneuse.chat.Conversation
+import kotlinx.coroutines.launch
 import com.phoneuse.ui.theme.MonoStyle
 import com.phoneuse.ui.theme.PuIcons
 import com.phoneuse.ui.theme.pu
 import java.time.ZoneId
+
+
+private fun panelText(pt: String, en: String): String =
+    if (com.phoneuse.i18n.Lang.portuguese) pt else en
+
+@Composable
+private fun FeaturePanel() {
+    val c = pu
+    val scope = rememberCoroutineScope()
+    val manual by AppGraph.settings.featureManualMode.collectAsState(initial = false)
+    val disabled by AppGraph.settings.disabledFeatureGroups.collectAsState(initial = emptySet())
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.sunken)
+            .border(1.dp, c.line, shape),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button) { expanded = !expanded }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(panelText("Funções da IA", "AI functions"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            Text(if (manual) panelText("Manual", "Manual") else panelText("Auto", "Auto"), fontSize = 12.sp, color = c.textSub, style = MonoStyle)
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(panelText("Controle manual", "Manual control"), Modifier.weight(1f), fontSize = 13.sp, color = c.text)
+                Switch(checked = manual, onCheckedChange = { scope.launch { AppGraph.settings.setFeatureManualMode(it) } })
+            }
+            Text(
+                if (manual) {
+                    panelText("Desligar aqui bloqueia o uso pela IA neste aparelho.", "Off here blocks the AI from using that capability.")
+                } else {
+                    panelText("Automático: a IA escolhe só as funções relevantes por tarefa; nada é bloqueado permanentemente.", "Automatic: the AI selects only task-relevant capabilities; nothing is permanently blocked.")
+                },
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+                fontSize = 12.sp,
+                color = c.textSub,
+            )
+            LazyColumn(Modifier.fillMaxWidth().height(260.dp)) {
+                items(FeatureToggles.groups, key = { it.id }) { group ->
+                    val enabled = !manual || group.id !in disabled
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (com.phoneuse.i18n.Lang.portuguese) group.labelPt else group.labelEn, Modifier.weight(1f), fontSize = 13.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Switch(
+                            checked = enabled,
+                            enabled = manual,
+                            onCheckedChange = { on -> scope.launch { AppGraph.settings.setFeatureGroupDisabled(group.id, !on) } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * The Drawer board: app name + 새 대화, conversations grouped by day, settings with the sign-in line.
@@ -133,10 +201,12 @@ fun DrawerContent(
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Advanced Hub", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text("1.0", fontSize = 12.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
+                Text(tr("Advanced Hub", "어드밴스드 허브", "Central avançada"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text("3.0", fontSize = 12.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
             }
         }
+
+        FeaturePanel()
 
         if (groups.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {

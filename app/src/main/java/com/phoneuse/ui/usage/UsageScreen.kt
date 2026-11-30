@@ -67,7 +67,7 @@ import com.phoneuse.i18n.Lang
 object UsageText {
     /** "월"…"일" for past days; the last day is "오늘". */
     fun dayLabel(day: DayUsage, isToday: Boolean): String =
-        if (isToday) tr("Today", "오늘") else day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, if (Lang.korean) Locale.KOREAN else Locale.ENGLISH)
+        if (isToday) tr("Today", "오늘") else day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Lang.locale)
 
     /** Whole-number shares of each kind adding up to 100 (largest remainder); empty when there are no requests. */
     fun shares(counts: Map<RequestKind, Int>): Map<RequestKind, Int> {

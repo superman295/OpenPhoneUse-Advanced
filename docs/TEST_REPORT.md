@@ -48,3 +48,17 @@ Resultado local final: **1.664 testes executados, 0 falhas, 0 erros, 1 skipped**
 Validação de segurança/performance: não foram encontrados segredos no repositório/APK por inspeção de fluxo; assinatura permanece fora do Git; redação de segredos, confirmações de risco, confinamento de arquivos e tool calling dinâmico seguem cobertos por testes. O desempenho móvel foi controlado limitando orquestração a até 4 especialistas e uma rodada corretiva; ainda não há benchmark físico de bateria/térmico no Galaxy A54.
 
 SHA-256 do APK 3.0.0: `2ae0a7ec3f3697c9b04c2e8b0ba4101bb8129206542f500258759f3bfc622a15`.
+## 7. Validação da correção 3.0.1 — tokens, idioma e retrato
+
+Resultado local final: **1.674 testes executados, 0 falhas, 0 erros, 1 skipped**; `lintDebug`, `lintRelease` e `assembleRelease` assinado aprovados. Cobertura adicional integrada:
+
+- estimativa/compactação pré-envio para caber no orçamento Groq de 7.000 ITPM/TPM (teto de entrada derivado de 6.488 tokens após reserva de saída), com adiamento de esquemas e preservação/compactação controlada do turno atual;
+- rate limiting compartilhado entre cinco chamadas simultâneas simulando múltiplos agentes no mesmo provedor/modelo;
+- conversa simples em português com prompt compacto e ferramenta mínima de recuperação;
+- seleção/descoberta dinâmica preservada com mais de 128 ferramentas registradas;
+- grupos de funções do painel lateral e bloqueio manual;
+- catálogo offline de português e precedência de traduções explícitas.
+
+Não foi possível chamar a API Groq real nesta VM sem credencial do usuário; o teste de 7.000 ITPM é local/determinístico com cliente simulado e inclui verificação de que uma requisição artificialmente grande é ajustada antes do envio. A validação física de retrato no Galaxy A54 ainda é recomendada, embora as linhas críticas tenham sido corrigidas para rolagem horizontal/empilhamento.
+
+SHA-256 do APK 3.0.1: `afbccad7bd9cbec4dbb9f1b3d3c0d0ab92c5fa5b99f8142602304a50a56e0a00`; certificado V2 SHA-256 preservado: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`.

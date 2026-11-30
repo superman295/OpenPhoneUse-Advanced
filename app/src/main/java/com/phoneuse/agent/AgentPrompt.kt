@@ -170,6 +170,15 @@ object AgentPrompt {
         - Do not save again what is already in the list.
     """.trimIndent()
 
+
+    /** Compact instructions for pure greetings/small talk; no device, memory, MCP or project rules are sent. */
+    fun buildConversational(personalization: Personalization): String = buildString {
+        append(personal(personalization)).append("\n\n")
+        append("You are OpenPhoneUse, the user's AI assistant. Reply warmly and directly in the user's language. ")
+        append("This is simple conversation, so answer without tools, memories, phone control, project context or external services. ")
+        append("Keep it to one or two useful sentences; if the user asks for real work, say you are ready without pretending to have done it.")
+    }
+
     /**
      * The instructions for one run: personalization first, then the rules (with the web search hint when
      * [webSearch] is on), then (when memory is on) the memory rules. Nothing here changes from message to message

@@ -449,14 +449,21 @@ class AgentRunner(
                 overlay.update(AgentEvent.Failed(msg.notSignedIn))
                 return
             }
+            val simpleConversation = attachments.isEmpty() && com.phoneuse.agent.ToolSelection.simpleConversation(text)
+            val economyMode = settings.economyMode.first()
             // Memory for this message: the prompt's "기억" block, and the chips of the ones that match it.
-            val memoryOn = settings.memoryEnabled.first()
+            val memoryOn = settings.memoryEnabled.first() && !simpleConversation
             val policy = RunMemoryPolicy.of(memoryOn, settings.autoRemember.first(), source)
             st.tipsOn = policy.appTips
             val chosen = if (policy.inject) {
                 try {
                     // A secret saved before the memory filter existed never reaches the model.
-                    MemoryRanker.top(text, memories.candidates(text).filter { com.phoneuse.memory.MemorySecrets.refusal(it.text) == null })
+                    MemoryRanker.top(
+                        text,
+                        memories.candidates(text).filter { com.phoneuse.memory.MemorySecrets.refusal(it.text) == null },
+                        n = if (economyMode) 6 else 12,
+                        budgetChars = if (economyMode) 800 else 2_000,
+                    )
                 } catch (e: Exception) {
                     Log.e(TAG, "reading memories failed", e)
                     emptyList()
@@ -474,11 +481,12 @@ class AgentRunner(
                     if (configuredEffort == com.phoneuse.app.ReasoningEffort.LOW) com.phoneuse.app.ReasoningEffort.MEDIUM else configuredEffort
                 OperationMode.BALANCED, OperationMode.CUSTOM -> configuredEffort
             }
-            val effectiveWebSearch = when (operationMode) {
+            val configuredWebSearch = when (operationMode) {
                 OperationMode.FAST -> false
                 OperationMode.DEVELOPMENT, OperationMode.MULTIAGENT, OperationMode.ADVANCED -> true
                 else -> settings.webSearch.first()
             }
+            val effectiveWebSearch = configuredWebSearch && !simpleConversation
             val effectiveFast = when (operationMode) {
                 OperationMode.FAST -> true
                 OperationMode.AUTONOMOUS -> false
@@ -501,7 +509,11 @@ class AgentRunner(
             // Built from settings only (not from where the message came from): a card run's instructions and
             // tools match a typed run's, and remember is refused there instead. Toggling memory, web search
             // or a connector failing still changes them, and costs that message its cache hit.
-            val baseInstructions = AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
+            val baseInstructions = if (simpleConversation) {
+                AgentPrompt.buildConversational(personalization)
+            } else {
+                AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
+            }
             val modeInstructions = when (operationMode) {
                 OperationMode.FAST -> "Operational mode FAST: prefer direct answers, minimal tool use, low cost, and stop early when the result is sufficiently verified."
                 OperationMode.BALANCED -> "Operational mode BALANCED: combine speed and verification proportionally to task risk."
@@ -535,7 +547,11 @@ class AgentRunner(
                 promptCacheKey = "phoneuse-conversation-$id",
                 verbosity = personalization.length.verbosity,
             )
-            val primaryModel = backend.client(options, http)
+            suspend fun budgeted(mode: com.phoneuse.app.AuthMode, modelName: String, client: com.phoneuse.model.ModelClient): com.phoneuse.model.ModelClient {
+                val key = mode.name + "/" + modelName
+                return com.phoneuse.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client)
+            }
+            val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
             val model = if (!settings.modelFallback.first()) {
                 primaryModel
             } else {
@@ -549,7 +565,7 @@ class AgentRunner(
                                 promptCacheKey = null,
                             ),
                             http,
-                        )
+                        )?.let { budgeted(mode, settings.modelFor(mode).first(), it) }
                     }.getOrNull()
                 }
                 com.phoneuse.model.FallbackModelClient(primaryModel, fallbackClients)
@@ -558,18 +574,22 @@ class AgentRunner(
             // (a provider without a light model has no helper).
             val light = backend.lightModel
             val helperModel = if (settings.helperModel.first() && light != null && options.model != light) {
-                backend.client(
-                    options.copy(
-                        model = light, effort = "low", webSearch = false,
-                        promptCacheKey = options.promptCacheKey?.let { "$it-helper" }, verbosity = null,
+                budgeted(
+                    backend.mode,
+                    light,
+                    backend.client(
+                        options.copy(
+                            model = light, effort = "low", webSearch = false,
+                            promptCacheKey = options.promptCacheKey?.let { "$it-helper" }, verbosity = null,
+                        ),
+                        http,
                     ),
-                    http,
                 )
             } else {
                 null
             }
             // photos_look's sub-call: same sign-in and usage, but no hosted web search (an image must not start one).
-            val vision = backend.client(options.copy(webSearch = false, promptCacheKey = null), http)
+            val vision = budgeted(backend.mode, options.model, backend.client(options.copy(webSearch = false, promptCacheKey = null), http))
             // An earlier run here read text the user did not write; the history may carry it.
             val historyTainted = source.historyTainted(
                 source.usesHistory() && try {
@@ -581,7 +601,9 @@ class AgentRunner(
                     true
                 },
             )
-            val configuredToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
+            val providerToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
+            val configuredToolLimit = if (economyMode) minOf(providerToolLimit, 64) else providerToolLimit
+            val disabledFeatures = if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()
             val loop = AgentLoop(
                 model,
                 ToolExecutor(
@@ -645,7 +667,9 @@ class AgentRunner(
                                                                 promptCacheKey = null,
                                                             ),
                                                             http,
-                                                        )?.let { mode.name + "/" + settings.modelFor(mode).first() to it }
+                                                        )?.let { client ->
+                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
+                                                        }
                                                     }.getOrNull()
                                                 }
                                             },
@@ -668,21 +692,25 @@ class AgentRunner(
                                         } else {
                                             settings.modelFor(targetBackend.mode).first()
                                         }
-                                        targetBackend.client(
-                                            options.copy(
-                                                model = profile.modelOverride.ifBlank { defaultModel },
-                                                fast = complexity <= 3 && options.fast && ModelProviders.supportsFast(targetBackend.mode),
-                                                effort = when {
-                                                    complexity >= 7 -> "high"
-                                                    complexity >= 4 -> if (options.effort == "low") "medium" else options.effort
-                                                    else -> "low"
-                                                },
-                                                webSearch = options.webSearch &&
-                                                    profile.role == com.phoneuse.multiagent.AgentRole.RESEARCHER &&
-                                                    ModelProviders.supportsWebSearch(targetBackend.mode),
-                                                promptCacheKey = null,
+                                        budgeted(
+                                            targetBackend.mode,
+                                            profile.modelOverride.ifBlank { defaultModel },
+                                            targetBackend.client(
+                                                options.copy(
+                                                    model = profile.modelOverride.ifBlank { defaultModel },
+                                                    fast = complexity <= 3 && options.fast && ModelProviders.supportsFast(targetBackend.mode),
+                                                    effort = when {
+                                                        complexity >= 7 -> "high"
+                                                        complexity >= 4 -> if (options.effort == "low") "medium" else options.effort
+                                                        else -> "low"
+                                                    },
+                                                    webSearch = options.webSearch &&
+                                                        profile.role == com.phoneuse.multiagent.AgentRole.RESEARCHER &&
+                                                        ModelProviders.supportsWebSearch(targetBackend.mode),
+                                                    promptCacheKey = null,
+                                                ),
+                                                http,
                                             ),
-                                            http,
                                         )
                                     },
                                     moduleFactory = {
@@ -714,7 +742,9 @@ class AgentRunner(
                                                                 promptCacheKey = null,
                                                             ),
                                                             http,
-                                                        )?.let { mode.name + "/" + settings.modelFor(mode).first() to it }
+                                                        )?.let { client ->
+                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
+                                                        }
                                                     }.getOrNull()
                                                 }
                                             },
@@ -725,6 +755,7 @@ class AgentRunner(
                                     coordinator = AppGraph.multiAgent,
                                     audit = AppGraph.audit,
                                     maxToolsPerModel = configuredToolLimit,
+                                    disabledFeatureGroups = disabledFeatures,
                                 )
                                 com.phoneuse.agent.MultiAgentAndMemoryModule(
                                     AppGraph.multiAgent,
@@ -736,6 +767,7 @@ class AgentRunner(
                         )
                     },
                     maxOfferedTools = configuredToolLimit,
+                    disabledFeatureGroups = disabledFeatures,
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).

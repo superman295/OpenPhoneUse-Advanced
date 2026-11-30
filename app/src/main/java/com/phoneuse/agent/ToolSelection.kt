@@ -4,6 +4,18 @@ import com.phoneuse.model.ToolSpec
 
 /** Dynamic, task-aware selection of registered tools; no functionality is removed from the executor. */
 object ToolSelection {
+
+    /** True only for small talk/greetings that need no device, memory, project or external capability. */
+    fun simpleConversation(query: String): Boolean {
+        val q = query.trim().lowercase().replace(Regex("[!¡?¿.,;:\\s]+"), " ").trim()
+        if (q.isEmpty() || q.length > 60) return false
+        val simple = setOf(
+            "oi", "ola", "olá", "oi tudo bem", "olá tudo bem", "tudo bem", "bom dia", "boa tarde", "boa noite",
+            "obrigado", "obrigada", "valeu", "hi", "hello", "hey", "good morning", "good afternoon", "good evening",
+            "thanks", "thank you", "how are you", "como vai", "como você está", "como voce esta",
+        )
+        return q in simple || q.startsWith("oi ") && q.length <= 20 || q.startsWith("olá ") && q.length <= 20
+    }
     const val SEARCH_TOOL = "search_tools"
 
     private val CORE = setOf(
