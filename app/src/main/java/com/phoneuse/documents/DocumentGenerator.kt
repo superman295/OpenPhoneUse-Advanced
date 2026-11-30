@@ -148,13 +148,13 @@ $body
     /** Spreadsheet formula injection guard: a leading apostrophe keeps external text as text in common readers. */
     private fun csvFormulaLike(cell: String): Boolean {
         val trimmed = cell.trim()
-        // A plain negative number is safe to keep numeric; operator/function-like text is still neutralized.
+        // A plain negative number is safe to keep numeric; positive/formula-like prefixes remain neutralized.
         if (trimmed.matches(PLAIN_NUMBER)) return false
         val first = trimmed.firstOrNull() ?: return false
         return first == '=' || first == '+' || first == '-' || first == '@' || first == '\t'
     }
 
-    private val PLAIN_NUMBER = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$""")
+    private val PLAIN_NUMBER = Regex("""^-(?:\d+(?:\.\d+)?|\.\d+)$""")
 
     fun writeXlsx(output: File, title: String, content: String) {
         ZipOutputStream(output.outputStream().buffered()).use { zip ->
