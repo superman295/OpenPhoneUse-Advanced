@@ -23,4 +23,20 @@ class OutboundWebhooksTest {
             OutboundWebhookStore.validate("http://example.com/hook")
         }
     }
+    @Test
+    fun durableQueueIsReprocessedAfterDispatcherRecreation() = runTest {
+        val dir = kotlin.io.path.createTempDirectory("opua-webhook-test").toFile()
+        val storeFile = File(dir, "hooks.json")
+        val queueFile = File(dir, "queue.json")
+        val store = OutboundWebhookStore(storeFile)
+        val hook = store.add("local", "http://127.0.0.1:1/hook", "secret", listOf("task.completed"))
+        queueFile.writeText("[{\"id\":\"del_1\",\"webhookId\":\"${hook.id}\",\"event\":\"task.completed\",\"payloadJson\":\"{}\",\"createdAtMs\":1,\"attempts\":0,\"lastError\":\"\"}]")
+        var delivered = false
+        val fresh = OutboundWebhookDispatcher(store, this, queueFile, transport = { _, _, _ -> delivered = true; true })
+        fresh.flushPending()
+        assertTrue(delivered)
+        assertTrue(!queueFile.readText().contains(hook.id))
+        dir.deleteRecursively()
+    }
+
 }

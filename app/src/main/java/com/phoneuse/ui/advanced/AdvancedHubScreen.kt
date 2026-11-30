@@ -103,6 +103,31 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
     MemoryScope.PROCEDURAL -> hubTr("PROCEDURAL", "PROCEDURAL")
 }
 
+
+private data class HubFeature(
+    val section: HubSection,
+    val tab: HubTab,
+    val en: String,
+    val pt: String,
+    val keywords: String,
+)
+
+private val HUB_FEATURES = listOf(
+    HubFeature(HubSection.OVERVIEW, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
+    HubFeature(HubSection.OVERVIEW, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
+    HubFeature(HubSection.CREATE, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
+    HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project"),
+    HubFeature(HubSection.CREATE, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),
+    HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
+    HubFeature(HubSection.AUTOMATE, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
+    HubFeature(HubSection.AUTOMATE, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
+    HubFeature(HubSection.AUTOMATE, HubTab.AGENTS, "Multiagent profiles delegation cost limits", "Perfis multiagente delegação limites de custo", "supervisor programmer researcher reviewer tester android visual"),
+    HubFeature(HubSection.EXTEND, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
+    HubFeature(HubSection.EXTEND, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
+    HubFeature(HubSection.EXTEND, HubTab.MEMORY, "Semantic scoped memory search edit export", "Memória semântica por escopo pesquisa edição exportação", "episodic procedural embeddings project agent decisions"),
+    HubFeature(HubSection.SYSTEM, HubTab.SECURITY, "Security audit keystore permissions", "Segurança auditoria keystore permissões", "logs secrets prompt injection confirmations"),
+)
+
 /**
  * Central Jetpack Compose hub for OpenPhoneUse Advanced 1.0.
  * Every control is backed by live AppGraph stores and services (zero mock/decorative buttons).
@@ -116,6 +141,7 @@ fun AdvancedHubScreen(
 ) {
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var featureQuery by remember { mutableStateOf("") }
     val sections = HubSection.entries
     val section = sections[selectedSectionIndex.coerceIn(0, sections.lastIndex)]
     val tabs = section.tabs
@@ -160,6 +186,31 @@ fun AdvancedHubScreen(
                     )
                 }
             }
+            OutlinedTextField(
+                value = featureQuery,
+                onValueChange = { featureQuery = it },
+                label = { Text(hubTr("Search features", "Pesquisar funcionalidades")) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                singleLine = true,
+            )
+            if (featureQuery.isNotBlank()) {
+                val q = featureQuery.trim()
+                val matches = HUB_FEATURES.filter { f ->
+                    f.en.contains(q, true) || f.pt.contains(q, true) || f.keywords.contains(q, true)
+                }.take(5)
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    matches.forEach { f ->
+                        TextButton(onClick = {
+                            selectedSectionIndex = sections.indexOf(f.section)
+                            selectedTabIndex = f.section.tabs.indexOf(f.tab).coerceAtLeast(0)
+                            featureQuery = ""
+                        }) {
+                            Text(hubTr(f.en, f.pt) + " — " + f.section.label() + "/" + f.tab.label(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (matches.isEmpty()) Text(hubTr("No feature found.", "Nenhuma funcionalidade encontrada."), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             when (tabs[tabIndex]) {
                 HubTab.STATUS -> StatusTab()
                 HubTab.SETUP -> SetupTab(onOpenConnectors)
@@ -194,6 +245,7 @@ private fun StatusTab() {
     var modelReady by remember { mutableStateOf<Boolean?>(null) }
     var githubReady by remember { mutableStateOf<Boolean?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var usageSummary by remember { mutableStateOf("") }
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
 
     suspend fun refresh() {
@@ -205,6 +257,11 @@ private fun StatusTab() {
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
         modelReady = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
         githubReady = runCatching { !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+        usageSummary = runCatching {
+            AppGraph.usage.daily(7).joinToString("\n") { day ->
+                "${day.date}: ${day.total} requests, in=${day.inputTokens}, out=${day.outputTokens}"
+            }
+        }.getOrDefault("")
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -274,6 +331,17 @@ private fun StatusTab() {
                     DiagnosticLine(hubTr("Agents", "Agentes"), hubTr("${agents.profiles.count { it.enabled }} enabled, ${agents.profiles.count { it.state.name == "RUNNING" }} running", "${agents.profiles.count { it.enabled }} ativos, ${agents.profiles.count { it.state.name == "RUNNING" }} executando"))
                     DiagnosticLine(hubTr("Scoped memories", "Memórias por escopo"), memories.size.toString())
                     DiagnosticLine(hubTr("Audit events", "Eventos de auditoria"), auditEvents.size.toString())
+                    DiagnosticLine(hubTr("API consumption (7 days)", "Consumo de APIs (7 dias)"), if (usageSummary.isBlank()) hubTr("no recorded usage", "sem uso registrado") else hubTr("recorded below", "registrado abaixo"))
+                }
+            }
+        }
+        if (usageSummary.isNotBlank()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(hubTr("API consumption history", "Histórico de consumo de APIs"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(usageSummary, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
                 }
             }
         }
@@ -458,6 +526,9 @@ private fun BackgroundTab() {
     var title by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var headless by remember { mutableStateOf(true) }
+    var priorityText by remember { mutableStateOf("0") }
+    var recurrenceText by remember { mutableStateOf("0") }
+    var delayText by remember { mutableStateOf("0") }
 
     LaunchedEffect(Unit) { AppGraph.backgroundTasks.load() }
 
@@ -476,6 +547,11 @@ private fun BackgroundTab() {
                         FilterChip(selected = !headless, onClick = { headless = false }, label = { Text("UI_DEPENDENT") })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = priorityText, onValueChange = { priorityText = it }, label = { Text(hubTr("Priority", "Prioridade")) }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = recurrenceText, onValueChange = { recurrenceText = it }, label = { Text(hubTr("Repeat min", "Repetir min")) }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = delayText, onValueChange = { delayText = it }, label = { Text(hubTr("Delay min", "Atraso min")) }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             enabled = prompt.isNotBlank(),
                             onClick = {
@@ -484,6 +560,9 @@ private fun BackgroundTab() {
                                         title = title.ifBlank { prompt.take(36) },
                                         prompt = prompt,
                                         executionMode = if (headless) TaskExecutionMode.HEADLESS else TaskExecutionMode.UI_DEPENDENT,
+                                        priority = priorityText.toIntOrNull() ?: 0,
+                                        recurrenceMinutes = recurrenceText.toIntOrNull() ?: 0,
+                                        delayMinutes = delayText.toIntOrNull() ?: 0,
                                     )
                                     AutonomousTaskService.start(context)
                                     title = ""
@@ -500,7 +579,7 @@ private fun BackgroundTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${t.title} [${t.status}]", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("${t.executionMode} | ${t.progressPercent}% | Checkpoints: ${t.checkpoints.size}", style = MaterialTheme.typography.bodySmall)
+                    Text("${t.executionMode} | ${t.progressPercent}% | priority=${t.priority} | recurrence=${if (t.recurrenceMinutes > 0) "${t.recurrenceMinutes}m" else "off"} | Checkpoints: ${t.checkpoints.size}", style = MaterialTheme.typography.bodySmall)
                     if (!t.lastError.isNullOrBlank()) Text(hubTr("Note: ${t.lastError}", "Observação: ${t.lastError}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { scope.launch { AppGraph.backgroundTasks.pause(t.id) } }) { Text(hubTr("Pause", "Pausar")) }

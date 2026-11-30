@@ -19,7 +19,7 @@ class LocalApiServerTest {
             tasksJson = { "{\"tasks\":[]}" },
             pauseTask = { it == "bg_test" },
             cancelTask = { it == "bg_test" },
-            enqueueWebhookTask = { title, prompt, minutes ->
+            enqueueWebhookTask = { title, prompt, minutes, priority, recurrenceMinutes, delayMinutes ->
                 WebhookTask("bg_test", title).also { enqueued = it }
             },
         )

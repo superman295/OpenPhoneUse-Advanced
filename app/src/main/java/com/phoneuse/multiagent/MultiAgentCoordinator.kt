@@ -59,6 +59,34 @@ class MultiAgentCoordinator(
         saveLocked()
     }
 
+    suspend fun addProfile(profile: AgentProfile): AgentProfile = stateMutex.withLock {
+        ensureLoadedLocked()
+        require(profile.id.matches(Regex("^[a-z][a-z0-9_-]{2,40}$"))) { "agent id must be lowercase letters/digits/_/- (3-41 chars)" }
+        require(_settings.value.profiles.none { it.id == profile.id }) { "agent id already exists: ${profile.id}" }
+        require(_settings.value.profiles.size < 16) { "at most 16 agent profiles are supported on this device" }
+        require(profile.instructions.isNotBlank()) { "agent instructions are required" }
+        val clean = profile.copy(
+            name = profile.name.trim().ifBlank { profile.id },
+            instructions = profile.instructions.trim().take(1200),
+            allowedTools = profile.allowedTools.distinct().take(40),
+            maxTokensPerRun = profile.maxTokensPerRun.coerceIn(2_000, 200_000),
+            maxToolCallsPerTurn = profile.maxToolCallsPerTurn.coerceIn(1, 12),
+        )
+        _settings.value = _settings.value.copy(profiles = _settings.value.profiles + clean)
+        saveLocked()
+        clean
+    }
+
+    suspend fun deleteProfile(agentId: String): Boolean = stateMutex.withLock {
+        ensureLoadedLocked()
+        require(agentId !in MultiAgentSettings.defaultProfiles().map { it.id }) { "built-in agents can be disabled but not deleted" }
+        val before = _settings.value.profiles.size
+        _settings.value = _settings.value.copy(profiles = _settings.value.profiles.filterNot { it.id == agentId })
+        val changed = _settings.value.profiles.size != before
+        if (changed) saveLocked()
+        changed
+    }
+
     suspend fun updateProfile(agentId: String, transform: (AgentProfile) -> AgentProfile): AgentProfile? = stateMutex.withLock {
         ensureLoadedLocked()
         var out: AgentProfile? = null

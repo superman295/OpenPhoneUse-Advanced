@@ -135,3 +135,12 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - API local ganhou pausa/cancelamento autenticado de tarefas.
 - Testes novos/ampliados passaram para catálogo, OCR, SSH, documentos, memória e API; `:app:compileDebugKotlin` passou.
 
+## Continuação 2.0 — automação avançada, consumo e agentes dinâmicos
+
+- Fila persistente ganhou prioridade, dependências entre tarefas, atraso inicial e recorrência com nova cópia agendada após conclusão.
+- Agente principal (`bg_enqueue`), interface Background e webhook da API expõem esses campos reais.
+- Webhooks de saída ganharam fila persistente pequena reprocessada na inicialização durante a janela de retry.
+- Status passou a exibir consumo de APIs dos últimos 7 dias e o hub ganhou pesquisa global de funcionalidades.
+- `agent_create`/`agent_delete` permitem agentes especializados persistentes customizados com confirmação, validação e allowlist explícita; integrados ao tool calling principal.
+- Testes novos passaram para automação avançada, webhooks persistentes e agentes dinâmicos; `:app:compileDebugKotlin` passou.
+

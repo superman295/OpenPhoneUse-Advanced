@@ -65,12 +65,15 @@ object LocalApiServerManager {
                 if (rec != null) AppGraph.audit.record("API", "task_cancel", id)
                 rec != null
             },
-            enqueueWebhookTask = { title, prompt, minutes ->
+            enqueueWebhookTask = { title, prompt, minutes, priority, recurrenceMinutes, delayMinutes ->
                 val record = AppGraph.backgroundTasks.enqueue(
                     title = title,
                     prompt = prompt,
                     executionMode = TaskExecutionMode.HEADLESS,
                     maxDurationMinutes = minutes,
+                    priority = priority,
+                    recurrenceMinutes = recurrenceMinutes,
+                    delayMinutes = delayMinutes,
                 )
                 // The service context is unavailable in this process-wide singleton; use AppGraph's application context.
                 AutonomousTaskService.start(AppGraph.appContext)

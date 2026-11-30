@@ -70,26 +70,102 @@ class OutboundWebhookStore(private val file: File, private val now: () -> Long =
     }
 }
 
-/** Best-effort signed outbound dispatcher with bounded retries; deliveries are intentionally not claimed as durable across process death. */
+/** Signed outbound dispatcher with bounded retries and a small durable queue that survives process death during the retry window. */
 class OutboundWebhookDispatcher(
     private val store: OutboundWebhookStore,
     private val scope: CoroutineScope,
+    private val queueFile: File? = null,
     private val now: () -> Long = System::currentTimeMillis,
+    private val transport: (OutboundWebhook, String, String) -> Boolean = { hook, event, payload -> httpDeliver(hook, event, payload, now) },
 ) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val queueMutex = Mutex()
+    private val flushMutex = Mutex()
+    private var queueLoaded = false
+    private var deliveries = listOf<QueuedWebhookDelivery>()
+
     fun emit(event: String, payloadJson: String) {
-        scope.launch(Dispatchers.IO) {
-            store.matching(event).forEach { hook -> deliverWithRetries(hook, event, payloadJson) }
+        scope.launch(Dispatchers.IO) { emitNow(event, payloadJson) }
+    }
+
+    /** Reprocesses deliveries persisted before process death; called at app startup. */
+    fun resume() {
+        scope.launch(Dispatchers.IO) { flushPending() }
+    }
+
+    internal suspend fun emitNow(event: String, payloadJson: String) {
+        require(payloadJson.length <= 32_000) { "webhook payload too large" }
+        val hooks = store.matching(event)
+        if (hooks.isEmpty()) return
+        queueMutex.withLock {
+            ensureQueueLoaded()
+            val fresh = hooks.map { hook ->
+                QueuedWebhookDelivery(
+                    id = "del_" + UUID.randomUUID().toString().take(10),
+                    webhookId = hook.id,
+                    event = event,
+                    payloadJson = payloadJson,
+                    createdAtMs = now(),
+                )
+            }
+            deliveries = (deliveries + fresh).takeLast(150)
+            saveQueue()
+        }
+        flushPending()
+    }
+
+    internal suspend fun flushPending() {
+        if (!flushMutex.tryLock()) return
+        try {
+            while (true) {
+                val delivery = queueMutex.withLock {
+                    ensureQueueLoaded()
+                    deliveries.firstOrNull()
+                } ?: return
+                val hook = store.load().firstOrNull { it.id == delivery.webhookId && it.enabled }
+                var success = false
+                var attempts = delivery.attempts
+                if (hook != null) {
+                    while (attempts < 3 && !success) {
+                        attempts++
+                        success = runCatching { transport(hook, delivery.event, delivery.payloadJson) }.getOrDefault(false)
+                        if (!success && attempts < 3) delay(attempts * 2_000L)
+                    }
+                }
+                queueMutex.withLock {
+                    deliveries = deliveries.filterNot { it.id == delivery.id }
+                    if (!success && hook != null && attempts < 3) {
+                        deliveries = listOf(delivery.copy(attempts = attempts, lastError = "delivery failed")) + deliveries
+                    }
+                    saveQueue()
+                }
+                if (!success) return
+            }
+        } finally {
+            flushMutex.unlock()
         }
     }
 
-    private suspend fun deliverWithRetries(hook: OutboundWebhook, event: String, payloadJson: String) {
-        repeat(3) { attempt ->
-            if (deliver(hook, event, payloadJson)) return
-            delay((attempt + 1) * 2_000L)
+    private fun ensureQueueLoaded() {
+        if (!queueLoaded) {
+            val file = queueFile
+            if (file?.isFile == true) {
+                runCatching { deliveries = json.decodeFromString<List<QueuedWebhookDelivery>>(file.readText()) }
+            }
+            queueLoaded = true
         }
     }
 
-    private fun deliver(hook: OutboundWebhook, event: String, payloadJson: String): Boolean = runCatching {
+    private fun saveQueue() {
+        val file = queueFile ?: return
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(json.encodeToString(deliveries))
+        tmp.renameTo(file)
+    }
+
+    companion object {
+        private fun httpDeliver(hook: OutboundWebhook, event: String, payloadJson: String, now: () -> Long): Boolean = runCatching {
         val body = "{\"event\":\"$event\",\"timestamp\":${now()},\"data\":$payloadJson}"
         val conn = (URL(hook.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -101,13 +177,25 @@ class OutboundWebhookDispatcher(
             setRequestProperty("X-OPUA-Event", event)
             if (hook.secret.isNotBlank()) setRequestProperty("X-OPUA-Signature", "sha256=" + hmac(hook.secret, body))
         }
-        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        conn.responseCode in 200..299
-    }.getOrDefault(false)
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            conn.responseCode in 200..299
+        }.getOrDefault(false)
 
-    private fun hmac(secret: String, body: String): String {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-        return mac.doFinal(body.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        private fun hmac(secret: String, body: String): String {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            return mac.doFinal(body.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        }
     }
 }
+
+@Serializable
+data class QueuedWebhookDelivery(
+    val id: String,
+    val webhookId: String,
+    val event: String,
+    val payloadJson: String,
+    val createdAtMs: Long,
+    val attempts: Int = 0,
+    val lastError: String = "",
+)

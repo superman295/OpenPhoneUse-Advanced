@@ -652,7 +652,7 @@ class AgentRunner(
                                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
-                                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
+                                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
                                         )
                                     },
                                     coordinator = AppGraph.multiAgent,
@@ -662,6 +662,7 @@ class AgentRunner(
                                     AppGraph.multiAgent,
                                     AppGraph.scopedMemory,
                                     delegateExecutor = { requests -> specialistExecutor.run(requests) },
+                                    gate = deps.confirming,
                                 )
                             },
                         )

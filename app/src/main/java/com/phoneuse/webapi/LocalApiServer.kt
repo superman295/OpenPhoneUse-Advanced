@@ -33,7 +33,7 @@ class LocalApiServer(
     private val securityJson: suspend () -> String = { "{\"events\":[]}" },
     private val pauseTask: suspend (String) -> Boolean = { false },
     private val cancelTask: suspend (String) -> Boolean = { false },
-    private val enqueueWebhookTask: suspend (title: String, prompt: String, maxDurationMinutes: Int) -> WebhookTask,
+    private val enqueueWebhookTask: suspend (title: String, prompt: String, maxDurationMinutes: Int, priority: Int, recurrenceMinutes: Int, delayMinutes: Int) -> WebhookTask,
 ) {
     private var socket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -154,7 +154,14 @@ class LocalApiServer(
         }
         val title = obj.str("title")?.trim()?.take(96)?.ifEmpty { null } ?: prompt.take(48)
         val minutes = obj["max_duration_minutes"]?.jsonPrimitive?.intOrNull ?: 30
-        val queued = enqueueWebhookTask(title, prompt, minutes)
+        val queued = enqueueWebhookTask(
+            title,
+            prompt,
+            minutes,
+            obj["priority"]?.jsonPrimitive?.intOrNull ?: 0,
+            obj["recurrence_minutes"]?.jsonPrimitive?.intOrNull ?: 0,
+            obj["delay_minutes"]?.jsonPrimitive?.intOrNull ?: 0,
+        )
         return Response(202, jsonObject(
             "accepted" to JsonPrimitive(true),
             "task_id" to JsonPrimitive(queued.id),

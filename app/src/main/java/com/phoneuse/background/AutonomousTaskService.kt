@@ -134,9 +134,10 @@ class AutonomousTaskService : Service() {
                 }
                 val latest = store.get(task.id)
                 if (latest?.status == BackgroundTaskStatus.RUNNING) {
-                    store.update(task.id) {
+                    val completed = store.update(task.id) {
                         it.copy(status = BackgroundTaskStatus.COMPLETED, progressPercent = 100, resultSummary = "Completed")
                     }
+                    completed?.let { store.scheduleNextRecurrence(it) }
                     AppGraph.webhookDispatcher.emit("task.completed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
             } catch (e: Exception) {

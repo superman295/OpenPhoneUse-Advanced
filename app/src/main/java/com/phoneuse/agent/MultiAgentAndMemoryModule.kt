@@ -3,6 +3,9 @@ package com.phoneuse.agent
 import com.phoneuse.memory.MemoryScope
 import com.phoneuse.memory.ScopedMemoryStore
 import com.phoneuse.model.ToolSpec
+import com.phoneuse.multiagent.AgentProfile
+import com.phoneuse.multiagent.AgentRole
+import com.phoneuse.risk.RiskCategory
 import com.phoneuse.multiagent.MultiAgentCoordinator
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,6 +22,7 @@ internal class MultiAgentAndMemoryModule(
     private val coordinator: MultiAgentCoordinator,
     private val memory: ScopedMemoryStore,
     private val delegateExecutor: (suspend (List<SpecialistAgentExecutor.Request>) -> String)? = null,
+    private val gate: UserGate? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -49,6 +53,35 @@ internal class MultiAgentAndMemoryModule(
                     }
                     if (requests.any { it.prompt.isBlank() }) fail("every delegated task requires a non-empty prompt")
                     else ok(executor(requests))
+                }
+                "agent_create" -> {
+                    val id = args.requireStr("agent_id").trim().lowercase()
+                    val role = runCatching { AgentRole.valueOf(args.requireStr("role").uppercase()) }.getOrElse {
+                        return fail("role must be SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, or ANDROID_SPECIALIST")
+                    }
+                    val allowed = args["allowed_tools"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                    if (allowed.isEmpty()) return fail("allowed_tools must be a non-empty array; use exact tool names or prefixes deliberately")
+                    val description = "Create specialist agent '$id' role=$role tools=${allowed.joinToString()}. It can be used by future agent_delegate calls."
+                    if (gate?.confirm(RiskCategory.CHANGE, description) == false) return declined()
+                    val profile = coordinator.addProfile(
+                        AgentProfile(
+                            id = id,
+                            role = role,
+                            name = args.str("name")?.trim().orEmpty().ifBlank { id },
+                            instructions = args.requireStr("instructions"),
+                            allowedTools = allowed,
+                            providerOverride = args.str("provider")?.trim()?.uppercase().orEmpty(),
+                            modelOverride = args.str("model")?.trim().orEmpty(),
+                            maxTokensPerRun = args.int("max_tokens") ?: 60_000,
+                            maxToolCallsPerTurn = args.int("max_tool_calls") ?: 4,
+                        ),
+                    )
+                    ok("Created specialist agent ${profile.id} (${profile.role}); it is available to future agent_delegate calls in this app installation.")
+                }
+                "agent_delete" -> {
+                    val id = args.requireStr("agent_id")
+                    if (gate?.confirm(RiskCategory.DELETE, "Delete custom specialist agent '$id'? Built-in agents cannot be deleted.") == false) return declined()
+                    if (coordinator.deleteProfile(id)) ok("Deleted custom agent $id.") else fail("Custom agent not found: $id")
                 }
                 "scoped_memory_save" -> {
                     val scope = runCatching { MemoryScope.valueOf(args.requireStr("scope").uppercase()) }
@@ -84,13 +117,19 @@ internal class MultiAgentAndMemoryModule(
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
 
     companion object {
+        private fun intProp(description: String) = buildJsonObject {
+            put("type", JsonPrimitive("integer"))
+            put("description", JsonPrimitive(description))
+        }
+
         val SPECS: List<ToolSpec> = listOf(
             ToolSpec("agent_list", "List configured specialist agents, their active models, states, and concurrency settings.", obj()),
             ToolSpec(
                 "agent_delegate",
-                "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor; android_specialist visual delegation is currently unavailable.",
+                "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor; android_specialist visual delegation uses the exclusive UI mutex when available.",
                 obj(
                     "tasks" to arr(
                         obj(
@@ -105,6 +144,23 @@ internal class MultiAgentAndMemoryModule(
                     required = listOf("tasks"),
                 ),
             ),
+            ToolSpec(
+                "agent_create",
+                "Create a persistent custom specialist agent for future agent_delegate calls. Requires explicit tool allowlist and user confirmation. Use existing roles; visual android agents remain constrained by the exclusive UI mutex.",
+                obj(
+                    "agent_id" to str("Lowercase unique id, 3-41 chars."),
+                    "name" to str("Display name."),
+                    "role" to str("SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, or ANDROID_SPECIALIST."),
+                    "instructions" to str("Bounded specialist instructions."),
+                    "allowed_tools" to arr(str("Exact tool name or prefix."), "Explicit tool allowlist."),
+                    "provider" to str("Optional provider override."),
+                    "model" to str("Optional model override."),
+                    "max_tokens" to intProp("Maximum tokens per delegated run."),
+                    "max_tool_calls" to intProp("Maximum tool calls per turn, 1-12."),
+                    required = listOf("agent_id", "role", "instructions", "allowed_tools"),
+                ),
+            ),
+            ToolSpec("agent_delete", "Delete a custom specialist agent after confirmation; built-ins can only be disabled.", obj("agent_id" to str("Custom agent id."), required = listOf("agent_id"))),
             ToolSpec(
                 "scoped_memory_save",
                 "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL.",

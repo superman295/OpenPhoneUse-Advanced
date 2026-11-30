@@ -222,7 +222,7 @@ object AppGraph {
         pluginStore = PluginStore(File(advDir, "plugins.json"))
         scope.launch { runCatching { pluginStore.load() } }
         webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
-        webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope)
+        webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
