@@ -42,7 +42,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Shizuku/ADB/logcat/OCR avançado | **Parcial**; `android_diagnostics`, `adb_exec`, `adb_logcat` e `shizuku_status` estão integrados e retornam erros reais. Exigem adb no Termux/depuração autorizada para ADB. Integração IPC direta com Shizuku e OCR avançado ainda não existem |
 | IDE profissional completo | **Não implementado** |
 | Sistema de plugins/extensões | **Parcial**; plugins JSON declarativos instaláveis, ativáveis/removíveis e auditados estão implementados com ferramentas dinâmicas executadas via Termux, escaping de entrada e confirmações. Não há assinatura de plugins, sandbox forte, permissões granulares por plugin nem API Kotlin/Java de extensão |
-| IA local/offline | **Não implementado** |
+| IA local/offline | **Parcial/funcional inicial**; ferramentas reais detectam, instalam quando o repositório Termux oferece suporte, iniciam Ollama/llama.cpp em loopback, baixam modelo Ollama sob confirmação, testam `/models` e configuram o provider COMPATIBLE. Não há modelo embutido no APK, gerenciador gráfico completo ou garantia de tool calling em modelos locais |
 | Memória semântica/episódica/procedural de longo prazo | **Parcial**; recuperação de memória escopada usa vetores hashing locais offline (256 dimensões) combinados a palavras-chave. Não são embeddings neurais/transformer, não há memória episódica/procedural completa nem indexação vetorial persistente de código |
 | Módulo Minecraft Developer completo | **Parcial** apenas scaffold/empacotamento Bedrock simples |
 | Voz/multimodal avançado | **Parcial** somente capacidades herdadas; escopo 2.0 não implementado |

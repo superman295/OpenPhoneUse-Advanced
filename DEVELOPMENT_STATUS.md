@@ -78,3 +78,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Nova aba Configuração executa verificações reais de IA, Termux/RUN_COMMAND, acessibilidade, GitHub, MCP e API local.
 - Correção automática segura implementada para iniciar a API loopback; permissões Android/Termux continuam honestamente como ações manuais com botões para as telas corretas.
 - Teste novo aprovado: `SetupAssistantTest`.
+
+## Continuação 2.0 — IA local/offline inicial
+
+- Ferramentas `local_ai_*` implementadas para detectar Ollama/llama.cpp, iniciar servidores loopback, baixar modelos Ollama com confirmação, testar endpoint `/models` e configurar o provedor COMPATIBLE.
+- Nenhum modelo ou resposta é simulado; ausência de runtime/modelo gera erro explícito. Download inicial exige internet, mas inferência posterior é local.
+- Teste novo aprovado: `LocalAiSupportTest`.
