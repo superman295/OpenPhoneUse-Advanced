@@ -529,7 +529,25 @@ class AgentRunner(
                 promptCacheKey = "phoneuse-conversation-$id",
                 verbosity = personalization.length.verbosity,
             )
-            val model = backend.client(options, http)
+            val primaryModel = backend.client(options, http)
+            val model = if (!settings.modelFallback.first()) {
+                primaryModel
+            } else {
+                val fallbackClients = com.phoneuse.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
+                    runCatching {
+                        settings.backendFor(mode, planAuth)?.client(
+                            options.copy(
+                                model = settings.modelFor(mode).first(),
+                                fast = effectiveFast && ModelProviders.supportsFast(mode),
+                                webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                                promptCacheKey = null,
+                            ),
+                            http,
+                        )
+                    }.getOrNull()
+                }
+                com.phoneuse.model.FallbackModelClient(primaryModel, fallbackClients)
+            }
             // The fast helper (delegate): the provider's light model at low effort, unless the run already uses it
             // (a provider without a light model has no helper).
             val light = backend.lightModel
@@ -606,6 +624,8 @@ class AgentRunner(
                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
@@ -651,6 +671,8 @@ class AgentRunner(
                                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
                                             com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
                                         )

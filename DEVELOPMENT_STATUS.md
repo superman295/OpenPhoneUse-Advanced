@@ -144,3 +144,12 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - `agent_create`/`agent_delete` permitem agentes especializados persistentes customizados com confirmação, validação e allowlist explícita; integrados ao tool calling principal.
 - Testes novos passaram para automação avançada, webhooks persistentes e agentes dinâmicos; `:app:compileDebugKotlin` passou.
 
+## Continuação 2.0 — navegador, índice de código, IDE e fallback de modelos
+
+- WebView isolada off-screen implementa automação real de navegador: abrir URL http(s), extrair texto/HTML/links, clicar e preencher CSS selectors com confirmação e auditoria. Não compartilha sessões do Chrome.
+- Índice persistente offline de código implementado com chunks e embeddings hashing locais (`code_index_build/search/stats/clear`), para recuperação seletiva e economia de tokens.
+- IDE ganhou destaque leve de sintaxe, busca no arquivo e correção do reload para não misturar cabeçalhos ao conteúdo editado.
+- Fallback opt-in entre provedores configurados implementado; só troca quando a falha ocorre antes de qualquer saída visível.
+- SSH ganhou `ssh_batch_exec` para executar o mesmo comando em 2-4 servidores configurados, em paralelo ou sequencialmente.
+- Testes novos passaram para scripts do navegador, índice de código e fallback; compilação Kotlin passou.
+

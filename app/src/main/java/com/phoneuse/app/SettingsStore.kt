@@ -105,6 +105,9 @@ class SettingsStore internal constructor(
      */
     val helperModel: Flow<Boolean> = store.data.map { it[HELPER] ?: true }
 
+    /** Opt-in cross-provider fallback for failures before any output. Off by default for provider/data routing consent. */
+    val modelFallback: Flow<Boolean> = store.data.map { it[MODEL_FALLBACK] ?: false }
+
     /** The model a routine run should use. */
     val routineModel: Flow<String> = store.data.map { prefs ->
         ModelProviders.routineModel(prefs, modeOf(prefs), light = prefs[ROUTINE_LIGHT] == true)
@@ -325,6 +328,10 @@ class SettingsStore internal constructor(
         store.edit { it[HELPER] = v }
     }
 
+    suspend fun setModelFallback(v: Boolean) {
+        store.edit { it[MODEL_FALLBACK] = v }
+    }
+
     /** Whether the one-time notice about notification analysis was shown. */
     val understandNoticeShown: Flow<Boolean> = store.data.map { it[UNDERSTAND_NOTICE] ?: false }
 
@@ -463,6 +470,7 @@ class SettingsStore internal constructor(
         private val WEB_SEARCH = booleanPreferencesKey("web_search")
         private val ROUTINE_LIGHT = booleanPreferencesKey("routine_light_model")
         private val HELPER = booleanPreferencesKey("helper_model")
+        private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")
         private val AUTO_REMEMBER = booleanPreferencesKey("auto_remember")
         private val CALL_NAME = stringPreferencesKey("call_name")

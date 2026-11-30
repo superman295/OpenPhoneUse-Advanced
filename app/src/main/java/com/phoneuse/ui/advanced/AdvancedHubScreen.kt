@@ -116,6 +116,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.OVERVIEW, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
     HubFeature(HubSection.OVERVIEW, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
     HubFeature(HubSection.CREATE, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
+    HubFeature(HubSection.CREATE, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
     HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project"),
     HubFeature(HubSection.CREATE, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),
     HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
@@ -123,6 +124,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.AUTOMATE, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
     HubFeature(HubSection.AUTOMATE, HubTab.AGENTS, "Multiagent profiles delegation cost limits", "Perfis multiagente delegação limites de custo", "supervisor programmer researcher reviewer tester android visual"),
     HubFeature(HubSection.EXTEND, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
+    HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Isolated browser automation WebView", "Automação isolada de navegador WebView", "browser web page click fill extract links no chrome cookies"),
     HubFeature(HubSection.EXTEND, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
     HubFeature(HubSection.EXTEND, HubTab.MEMORY, "Semantic scoped memory search edit export", "Memória semântica por escopo pesquisa edição exportação", "episodic procedural embeddings project agent decisions"),
     HubFeature(HubSection.SYSTEM, HubTab.SECURITY, "Security audit keystore permissions", "Segurança auditoria keystore permissões", "logs secrets prompt injection confirmations"),
@@ -247,6 +249,7 @@ private fun StatusTab() {
     var refreshing by remember { mutableStateOf(false) }
     var usageSummary by remember { mutableStateOf("") }
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
+    val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
 
     suspend fun refresh() {
         AppGraph.connectors.store.load()
@@ -300,6 +303,13 @@ private fun StatusTab() {
                         }
                     }
                     Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Provider fallback", "Fallback entre provedores"), style = MaterialTheme.typography.bodyMedium)
+                            Text(hubTr("Try other configured providers only when failure happens before output. Off by default because prompts may be sent to another configured provider.", "Tenta outros provedores configurados somente quando a falha ocorre antes da saída. Desligado por padrão porque prompts podem ser enviados a outro provedor configurado."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = modelFallback, onCheckedChange = { scope.launch { AppGraph.settings.setModelFallback(it) } })
+                    }
                     Button(
                         enabled = !refreshing,
                         onClick = {
@@ -1256,6 +1266,7 @@ private fun IdeTab() {
     var editorText by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var dirty by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
 
     fun reload() {
         entries = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))?.take(200).orEmpty()
@@ -1297,7 +1308,27 @@ private fun IdeTab() {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Editor", "Editor"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = editorPath, onValueChange = { editorPath = it }, label = { Text(hubTr("File path", "Caminho do arquivo")) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = editorText, onValueChange = { editorText = it; dirty = true }, modifier = Modifier.fillMaxWidth(), minLines = 10, label = { Text(hubTr("Source code", "Código-fonte")) })
+                    OutlinedTextField(
+                        value = editorText,
+                        onValueChange = { editorText = it; dirty = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 10,
+                        label = { Text(hubTr("Source code", "Código-fonte")) },
+                        visualTransformation = remember(editorPath) {
+                            val ext = editorPath.substringAfterLast('.', "")
+                            if (ext.isBlank()) androidx.compose.ui.text.input.VisualTransformation.None else CodeSyntaxVisualTransformation(ext)
+                        },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = findQuery, onValueChange = { findQuery = it }, label = { Text(hubTr("Find in file", "Localizar no arquivo")) }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedButton(enabled = findQuery.isNotBlank() && editorText.isNotBlank(), onClick = {
+                            val needle = findQuery.lowercase()
+                            val matches = editorText.lineSequence().mapIndexedNotNull { index, line ->
+                                if (line.lowercase().contains(needle)) index + 1 else null
+                            }.take(30).toList()
+                            output = if (matches.isEmpty()) hubTr("No matches.", "Nenhuma ocorrência.") else hubTr("Matches at lines: ${matches.joinToString()}", "Ocorrências nas linhas: ${matches.joinToString()}")
+                        }) { Text(hubTr("Find", "Localizar")) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = editorPath.isNotBlank(), onClick = {
                             scope.launch {
@@ -1310,8 +1341,12 @@ private fun IdeTab() {
                         }) { Text(hubTr("Validate syntax", "Validar sintaxe")) }
                         OutlinedButton(enabled = editorPath.isNotBlank(), onClick = {
                             scope.launch {
-                                output = runCatching { AppGraph.advancedFiles.readFile(editorPath, maxLines = 5000, maxChars = 300_000) }.getOrElse { "ERROR: ${it.message}" }
-                                if (!output.startsWith("ERROR")) editorText = output
+                                output = runCatching {
+                                    val file = AppGraph.advancedFiles.resolve(editorPath)
+                                    editorText = file.readText(Charsets.UTF_8)
+                                    dirty = false
+                                    hubTr("Reloaded ${file.name} without editor headers.", "Recarregado ${file.name} sem cabeçalhos do editor.")
+                                }.getOrElse { "ERROR: ${it.message}" }
                             }
                         }) { Text(hubTr("Reload", "Recarregar")) }
                     }

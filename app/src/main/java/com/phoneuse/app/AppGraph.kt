@@ -3,6 +3,8 @@ package com.phoneuse.app
 import android.content.Context
 import android.os.Environment
 import com.phoneuse.background.BackgroundTaskStore
+import com.phoneuse.browser.BrowserAutomation
+import com.phoneuse.codeindex.CodeIndexStore
 import com.phoneuse.chat.ChatRepository
 import com.phoneuse.files.AdvancedFileTools
 import com.phoneuse.github.GitHubClient
@@ -115,6 +117,14 @@ object AppGraph {
     lateinit var webhookDispatcher: OutboundWebhookDispatcher
         private set
 
+    /** Isolated off-screen WebView browser automation context. */
+    lateinit var browserAutomation: BrowserAutomation
+        private set
+
+    /** Persistent offline selective source-code index. */
+    lateinit var codeIndex: CodeIndexStore
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -224,6 +234,8 @@ object AppGraph {
         webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
         webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
+        browserAutomation = BrowserAutomation(app)
+        codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

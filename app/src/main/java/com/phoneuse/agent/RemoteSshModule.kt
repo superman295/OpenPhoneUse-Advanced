@@ -10,6 +10,8 @@ import com.phoneuse.termux.CommandRiskLevel
 import com.phoneuse.termux.TermuxCommandBridge
 import com.phoneuse.termux.TermuxCommandRequest
 import com.phoneuse.termux.TermuxRiskClassifier
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -34,6 +36,7 @@ internal class RemoteSshModule(
                 "ssh_trust_host" -> trustHost(args)
                 "ssh_test" -> testServer(args)
                 "ssh_exec" -> execRemote(args)
+                "ssh_batch_exec" -> execBatch(args)
                 "ssh_monitor" -> monitor(args)
                 "ssh_upload" -> transfer(args, upload = true)
                 "ssh_download" -> transfer(args, upload = false)
@@ -125,6 +128,35 @@ internal class RemoteSshModule(
         )
         audit?.record("SSH", "exec", "${server.id} exit=${result.exitCode} cmd=${command.take(120)}")
         return ok(result.formatForAgent())
+    }
+
+    private suspend fun execBatch(args: JsonObject): ToolResult {
+        val ids = (args.str("server_ids") ?: throw ArgException("server_ids required"))
+            .split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        require(ids.size in 2..4) { "server_ids must contain 2-4 comma-separated ids" }
+        val servers = ids.map { id -> store.get(id) ?: throw ArgException("SSH server not found: $id") }
+        val command = args.requireStr("command")
+        val risk = TermuxRiskClassifier.classify(command)
+        if (!confirmForRisk(risk, "Run the same remote SSH command on ${servers.joinToString { it.name }}: $command")) return declined()
+        val parallel = args.int("parallel") != 0
+        val timeoutSec = args.int("timeout_sec") ?: 120
+        val results = if (parallel) {
+            coroutineScope {
+                servers.map { server ->
+                    async {
+                        server to runCatching {
+                            executeRemote(server, command, workingDir = args.str("working_dir").orEmpty(), timeoutSec = timeoutSec)
+                        }.getOrElse { throw it }
+                    }
+                }.map { it.await() }
+            }
+        } else {
+            servers.map { server -> server to executeRemote(server, command, workingDir = args.str("working_dir").orEmpty(), timeoutSec = timeoutSec) }
+        }
+        audit?.record("SSH", "batch_exec", "${ids.joinToString()} parallel=$parallel")
+        return ok(results.joinToString("\n\n") { (server, result) ->
+            "===== ${server.name} (${server.id}) exit=${result.exitCode} =====\n${result.formatForAgent(6_000)}"
+        })
     }
 
     private suspend fun monitor(args: JsonObject): ToolResult {
@@ -251,6 +283,20 @@ internal class RemoteSshModule(
                 "ssh_exec",
                 "Execute a command on a configured SSH remote computer and return stdout/stderr/exit code. Risky remote commands require user confirmation.",
                 serverProps(listOf("server_id", "command")),
+            ),
+            ToolSpec(
+                "ssh_batch_exec",
+                "Run the same command across 2-4 configured SSH servers, optionally in parallel (default). Useful for distributed workers/monitoring; not a consensus or distributed filesystem.",
+                schema(
+                    required = listOf("server_ids", "command"),
+                    props = mapOf(
+                        "server_ids" to prop("string", "Comma-separated server ids, 2-4."),
+                        "command" to prop("string", "Command to execute on every server."),
+                        "working_dir" to prop("string", "Optional remote working directory."),
+                        "timeout_sec" to prop("integer", "Per-server timeout."),
+                        "parallel" to prop("integer", "1 parallel (default), 0 sequential."),
+                    ),
+                ),
             ),
             ToolSpec("ssh_monitor", "Read remote hostname, uptime, CPU count, load, memory, disk and process count.", serverProps(listOf("server_id"))),
             ToolSpec("ssh_upload", "Upload a file visible to Termux to the remote computer using authenticated SCP after user confirmation.", serverProps(listOf("server_id", "local_path", "remote_path"))),
