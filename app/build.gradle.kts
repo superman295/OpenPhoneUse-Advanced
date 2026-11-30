@@ -15,8 +15,11 @@ android {
         applicationId = "com.phoneuse.advanced"
         minSdk = 30
         targetSdk = 36
-        versionCode = 104
-        versionName = "2.0.0-alpha4"
+        versionCode = 105
+        versionName = "2.0.0"
+        // The documented target device class is ARM64 (Galaxy A54); limiting native OCR libraries avoids
+        // shipping large x86/armeabi ML Kit binaries users cannot execute.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's

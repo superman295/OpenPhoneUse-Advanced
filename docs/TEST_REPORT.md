@@ -1,10 +1,10 @@
-# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 1.0
+# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 2.0
 
 ## 1. Testes Automatizados Executados (Ambiente CI / VM Linux)
 
 | Categoria | Comando / Suite | Resultado | Observações |
 | --- | --- | --- | --- |
-| Testes unitários Kotlin (upstream + novas fases) | `./gradlew testDebugUnitTest --console=plain` | **1.592 executados, 0 falhas, 0 erros** (1 skipped upstream) | Inclui `TermuxBridgeTest`, `AdvancedFileToolsTest`, `McpLegacySseTest`, `ConnectorsTest`, `ProjectWorkspaceTest`, `GitHubClientTest`, `BackgroundTaskStoreTest`, `MultiAgentAndMemoryTest`, `SecurityTest` e todos os testes originais (incluindo `ToolSpecsPinTest`). |
+| Testes unitários Kotlin (upstream + novas fases) | `./gradlew testDebugUnitTest --console=plain` | **1.647 executados, 0 falhas, 0 erros, 1 skipped** na validação final 2.0.0 | Inclui `TermuxBridgeTest`, `AdvancedFileToolsTest`, `McpLegacySseTest`, `ConnectorsTest`, `ProjectWorkspaceTest`, `GitHubClientTest`, `BackgroundTaskStoreTest`, `MultiAgentAndMemoryTest`, `SecurityTest` e todos os testes originais (incluindo `ToolSpecsPinTest`). |
 | Servidor MCP Termux (Python 3) | `python3 -m unittest discover -s termux-mcp-server -v` | **3 executados, 0 falhas** | Valida recusa de bind não-loopback (`0.0.0.0`), auth Bearer 401/200, `/health`, `/exec`, MCP Streamable HTTP (`initialize`, `tools/list`, `tools/call`). |
 | Compilação Debug APK | `./gradlew assembleDebug` | **PASSOU** (`app-debug.apk`, 34 MB) | Compilação limpa com `compileSdk=37`, `targetSdk=36`, `minSdk=30`. |
 | Compilação Release APK (R8 + ProGuard + Lint Vital + Assinatura) | `./gradlew assembleRelease` + `apksigner verify` | **PASSOU** (`app-release.apk`, 6.2 MB) | Assinado com certificado RSA 2048-bit fora do repositório; verificado com `apksigner verify`. |
@@ -22,3 +22,6 @@ Os itens abaixo **não podem ser executados em VM headless sem dispositivo Andro
 - **MCP STDIO direto entre apps**: devido ao isolamento SELinux do Android, um app não pode iniciar binários arbitrários dentro do sandbox do Termux via STDIO puro. A solução funcional implementada é o `termux-mcp-server` autenticado em `127.0.0.1` via Streamable HTTP / SSE legado.
 - **Storage Access Framework (SAF)**: o app utiliza `MANAGE_EXTERNAL_STORAGE` (já declarado no upstream) e diretórios autorizados em `AdvancedFileTools`; fluxos gráficos adicionais de picker SAF por pasta específica podem ser expandidos em versões futuras.
 - **Chave de assinatura Release**: a chave usada para gerar o APK da release v1.0.0 foi mantida fora do repositório por segurança. Para atualizações futuras com a mesma assinatura via GitHub Actions, configure os secrets `RELEASE_STORE_B64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` e `RELEASE_KEY_PASSWORD` no repositório.
+
+## 4. Validação adicional da versão 2.0
+Foram adicionados e executados testes unitários para automação avançada, webhooks persistentes, agentes dinâmicos, fallback/benchmark de modelos, navegador JavaScript, índice de código, scanner de segurança, OCR, plugins, documentos, SSH e Minecraft Native. Resultado final: `testDebugUnitTest` aprovado (1.647 testes), `lintDebug` aprovado e `assembleRelease` assinado aprovado. SHA-256 do APK final: `b7a166fafc9059771368fb46d4b74dfdb510667985597474c6112a25b69b2b38`.

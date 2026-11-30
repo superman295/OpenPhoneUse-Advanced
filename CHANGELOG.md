@@ -2,6 +2,26 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [2.0.0] - 2026-11-29
+
+### Advanced autonomous AI platform
+- Real multi-agent delegation with per-agent provider/model/instructions/token/cost limits, bounded concurrency, file locks, exclusive visual-control mutex, dynamic custom agents, and visual Android specialist support architecture.
+- Persistent advanced background automation with checkpoints, recovery, pause/resume/cancel, priorities, dependencies, initial delay, and recurrence.
+- SSH remote computers through Termux OpenSSH: strict SHA256 host-key pinning, key-only authentication, remote execution, monitoring, SCP transfer, persistent file-queue workers, and bounded batch execution across 2-4 servers.
+- Android diagnostics, adb/logcat helpers, honest Shizuku detection, offline ML Kit OCR, isolated WebView browser automation, and deterministic static project security scanning.
+- Offline semantic scoped memory and persistent selective source-code indexing using deterministic local hashing embeddings (explicitly not neural transformer embeddings).
+- Integrated IDE improvements: backups, syntax validation, in-file search, lightweight syntax highlighting, and basic multi-tab editing.
+- Local/offline model runtime management through Termux Ollama/llama.cpp plus provider fallback opt-in and explicit user-confirmed model benchmarking.
+- Plugin system with validated declarative JSON tools and a trusted catalog of 10 starter extensions.
+- Real document generation: Markdown, HTML, CSV, minimal OOXML DOCX/XLSX/PPTX, and simple PDF.
+- Authenticated loopback local API, operational web panel, inbound agent webhooks, signed outbound webhooks with bounded durable retry queue, task pause/cancel endpoints, agents/security endpoints.
+- Minecraft Bedrock/native mod scaffolding, CMake build command, `.mcaddon` packaging requiring compiled `.so`, and honest LeviLauncher native-library evidence inspection.
+- Setup assistant, operational modes, grouped hub navigation, global feature search, PT-BR/EN main hub controls, API usage summary, audit/security center.
+- Security hardening: prompt-injection sanitization, secret redaction, confirmation gates for risky operations, scoped storage enforcement, symlink/zip protections, Android Keystore credential storage.
+
+### Honest limitations retained
+No root requirement; no false promise of locked-screen visual control. Shizuku direct IPC, full LSP/debugger, neural embeddings, guaranteed LeviLauncher ABI compatibility, distributed consensus workers, wake-word/continuous voice, and complete PT-BR coverage remain documented limitations or future enhancements. Physical Galaxy A54/Termux validation is still required for device-specific behavior.
+
 ## [1.0.0] - 2026-11-29
 
 ### Identity & Coexistence

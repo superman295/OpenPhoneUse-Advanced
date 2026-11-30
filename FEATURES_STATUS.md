@@ -74,7 +74,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Limitações reais restantes e validação externa necessária
 
-1. Galaxy A54 físico/Termux continua necessário para validar RUN_COMMAND, ADB, Shizuku, acessibilidade visual, bateria, SSH e LeviLauncher em condições reais.
+1. Galaxy A54 físico/Termux continua necessário; o APK release final é ARM64-only por otimização, portanto validação em x86/armeabi exige variante separada para validar RUN_COMMAND, ADB, Shizuku, acessibilidade visual, bateria, SSH e LeviLauncher em condições reais.
 2. Shizuku IPC direto, LSP/Tree-sitter/autocomplete inteligente/depurador completo, embeddings neurais e consenso distribuído avançado não foram implementados porque exigem integrações/ABI/infraestrutura substancialmente maiores; alternativas funcionais foram entregues e documentadas.
 3. Compatibilidade ABI LeviLauncher não pode ser declarada sem documentação/código oficial e teste físico; a implementação entrega scaffold/build/package e inspeção honesta de evidências.
 4. PT-BR/EN cobre os principais controles do hub, não todas as mensagens dinâmicas e telas herdadas.

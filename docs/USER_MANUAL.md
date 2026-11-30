@@ -1,7 +1,7 @@
-# Manual de Utilização — OpenPhoneUse Advanced 1.0
+# Manual de Utilização — OpenPhoneUse Advanced 2.0
 
 ## 1. Instalação no Samsung Galaxy A54 (Android 17, ARM64)
-1. Baixe `OpenPhoneUse-Advanced-v1.0.0-release.apk` na página de **Releases** do GitHub.
+1. Baixe `OpenPhoneUse-Advanced-v2.0.0-release.apk` na página de **Releases** do GitHub.
 2. Instale o APK no aparelho (habilite *Instalar apps desconhecidos* se solicitado).
    - O identificador é `com.phoneuse.advanced`, portanto ele **coexiste** com o OpenPhoneUse original (`com.phoneuse`) sem sobrescrever seus dados.
 3. Abra o app, configure seu provedor de IA (OpenAI, Anthropic, Google Gemini, OpenRouter ou OpenAI-compatible) em **Configurações**.
@@ -27,10 +27,22 @@ No app **OpenPhoneUse Advanced**:
 3. Opcionalmente, adicione `http://127.0.0.1:18765/mcp` em **Configurações -> Conectores (MCP)** com o mesmo token.
 
 ## 3. Usando as Abas do Advanced Hub
+- **Status/Setup**: veja diagnósticos reais, modo operacional, consumo de API e execute o assistente de configuração.
 - **Projects**: crie/importe projetos locais ou gere a estrutura inicial de um add-on de **Minecraft Bedrock** (`behavior_pack` + `resource_pack` + Script API) e empacote em `.mcaddon`.
+- **IDE**: edite arquivos autorizados com backups, validação, busca, destaque leve e multi-abas básicas; use o agente para índice semântico offline e auditoria estática.
+- **Remote SSH**: cadastre servidores com chave/fingerprint e execute comandos, monitoramento, SCP e workers persistentes.
+- **Plugins/API**: instale extensões do catálogo confiável e configure API local/webhooks/painel.
 - **Termux**: verifique permissões/conexão e execute comandos diretamente sem tocar na interface visual.
 - **Background**: enfileire tarefas autônomas `HEADLESS` (funcionam com a tela desligada) ou `UI_DEPENDENT` (aguardam tela desbloqueada), com pausa, retomada, cancelamento e recuperação automática via WorkManager.
 - **Agents**: alterne entre modo **Multiagente** (7 agentes especialistas com limite de concorrência ajustado para o Galaxy A54) ou **Single-Agent Mode** para economizar tokens/custos.
 - **GitHub**: salve seu Personal Access Token (armazenado no Android Keystore), liste repositórios e deixe o agente disparar compilações na nuvem via GitHub Actions, ler logs e baixar artefatos.
-- **Memory**: gerencie memórias por escopo (`GLOBAL`, `PROJECT`, `DECISION`, `SOLVED_ISSUE`) com recuperação seletiva.
+- **Memory**: gerencie memórias por escopo (`GLOBAL`, `PROJECT`, `DECISION`, `SOLVED_ISSUE`, `EPISODIC`, `PROCEDURAL`) com recuperação seletiva e embeddings hashing locais offline.
 - **Security**: acompanhe a trilha de auditoria com redação automática de segredos e proteção contra prompt injection.
+
+## 4. Recursos avançados do agente 2.0
+Pelo chat/agente principal, além das abas, estão disponíveis ferramentas reais de: OCR offline (`ocr_image`), automação isolada de navegador (`browser_*`), índice offline de código (`code_index_*`), auditoria estática (`security_scan`), benchmark explícito de modelos (`model_benchmark`), criação dinâmica confirmada de agentes (`agent_create`) e geração de documentos (`document_generate`).
+
+Essas ferramentas respeitam confirmações, diretórios autorizados e limitações documentadas. Nenhuma credencial deve ser colada em comandos, arquivos ou prompts; use os campos seguros do app.
+
+## 5. Arquitetura suportada do APK 2.0.0
+O APK release 2.0.0 é otimizado para dispositivos **ARM64**, incluindo o Galaxy A54. Bibliotecas x86/armeabi do OCR offline não são embutidas para evitar dezenas de megabytes inutilizáveis. Para outros ABIs, será necessária uma variante de build separada.

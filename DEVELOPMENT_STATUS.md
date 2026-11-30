@@ -170,3 +170,15 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - `model_benchmark` implementado: após confirmação explícita, envia um único prompt pequeno para até 4 provedores configurados e reporta conectividade, latência e tokens; documentado que não mede inteligência nem altera modelo automaticamente.
 - `ModelBenchmarkerTest` passou e compilação Kotlin passou.
 
+## Validação final da versão estável 2.0.0
+
+- Versão final definida: `versionCode=105`, `versionName=2.0.0`, `applicationId=com.phoneuse.advanced`.
+- `:app:testDebugUnitTest`: **1.647 testes executados, 0 falhas, 0 erros, 1 skipped** em 204 suítes.
+- `:app:lintDebug`: aprovado após correção real dos previews de widgets.
+- `:app:assembleRelease`: aprovado com R8/ProGuard e assinatura release local fora do repositório.
+- APK final ARM64: `dist/OpenPhoneUse-Advanced-v2.0.0-release.apk`, tamanho 18.5 MiB (19434329 bytes).
+- SHA-256 do APK final: `b7a166fafc9059771368fb46d4b74dfdb510667985597474c6112a25b69b2b38`.
+- Assinatura verificada com `apksigner verify --print-certs`; certificado `CN=OpenPhoneUse Advanced` e digest SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`.
+- O APK é ARM64-only intencionalmente para o Galaxy A54 e para não embutir dezenas de MB de OCR x86/armeabi inutilizáveis; variantes para outros ABIs exigem build separado.
+- Não validado em hardware físico: Galaxy A54, Termux real, SSH/ADB/Shizuku/LeviLauncher/provedores. Essas validações exigem o dispositivo e credenciais do usuário, conforme escopo.
+
