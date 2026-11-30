@@ -34,6 +34,9 @@ internal class RemoteSshModule(
                 "ssh_trust_host" -> trustHost(args)
                 "ssh_test" -> testServer(args)
                 "ssh_exec" -> execRemote(args)
+                "ssh_monitor" -> monitor(args)
+                "ssh_upload" -> transfer(args, upload = true)
+                "ssh_download" -> transfer(args, upload = false)
                 "ssh_worker_install" -> workerInstall(args)
                 "ssh_worker_start" -> workerSimple(args, RemoteSshSupport.workerStartCommand(), "worker_start", destructive = false)
                 "ssh_worker_status" -> workerSimple(args, RemoteSshSupport.workerStatusCommand(), "worker_status", destructive = false)
@@ -124,6 +127,24 @@ internal class RemoteSshModule(
         return ok(result.formatForAgent())
     }
 
+    private suspend fun monitor(args: JsonObject): ToolResult {
+        val server = requireServer(args)
+        val result = executeRemote(server, RemoteSshSupport.monitorCommand(), timeoutSec = 30)
+        audit?.record("SSH", "monitor", "${server.id} exit=${result.exitCode}")
+        return ok(result.formatForAgent())
+    }
+
+    private suspend fun transfer(args: JsonObject, upload: Boolean): ToolResult {
+        val server = requireServer(args)
+        val localPath = args.requireStr("local_path")
+        val remotePath = args.requireStr("remote_path")
+        val direction = if (upload) "Upload local file to" else "Download remote file from"
+        if (!gate.confirm(RiskCategory.CHANGE, "$direction ${server.name}: local=$localPath remote=$remotePath. SCP uses the verified host key and key authentication.")) return declined()
+        val result = executeTermux(RemoteSshSupport.scpCommand(server, localPath, remotePath, upload), timeoutSec = args.int("timeout_sec") ?: 120)
+        audit?.record("SSH", if (upload) "upload" else "download", "${server.id} exit=${result.exitCode}")
+        return ok(result.formatForAgent())
+    }
+
     private suspend fun workerInstall(args: JsonObject): ToolResult {
         val server = requireServer(args)
         if (!gate.confirm(RiskCategory.CHANGE, "Install the OpenPhoneUse file-queue worker under ~/.opua-worker on ${server.name}?")) return declined()
@@ -198,6 +219,8 @@ internal class RemoteSshModule(
                 "working_dir" to prop("string", "Optional remote working directory."),
                 "timeout_sec" to prop("integer", "Local execution timeout in seconds."),
                 "job_id" to prop("string", "Worker job id."),
+                "local_path" to prop("string", "Path visible to Termux on the phone, e.g. shared storage or Termux home."),
+                "remote_path" to prop("string", "Path on the remote computer."),
             ),
         )
 
@@ -229,6 +252,9 @@ internal class RemoteSshModule(
                 "Execute a command on a configured SSH remote computer and return stdout/stderr/exit code. Risky remote commands require user confirmation.",
                 serverProps(listOf("server_id", "command")),
             ),
+            ToolSpec("ssh_monitor", "Read remote hostname, uptime, CPU count, load, memory, disk and process count.", serverProps(listOf("server_id"))),
+            ToolSpec("ssh_upload", "Upload a file visible to Termux to the remote computer using authenticated SCP after user confirmation.", serverProps(listOf("server_id", "local_path", "remote_path"))),
+            ToolSpec("ssh_download", "Download a remote file to a path visible to Termux using authenticated SCP after user confirmation.", serverProps(listOf("server_id", "local_path", "remote_path"))),
             ToolSpec("ssh_worker_install", "Install the small persistent file-queue Python worker under ~/.opua-worker on the remote computer. It opens no network listener.", serverProps(listOf("server_id"))),
             ToolSpec("ssh_worker_start", "Start the remote persistent worker with nohup.", serverProps(listOf("server_id"))),
             ToolSpec("ssh_worker_status", "Read remote worker process, queue counts, result counts, and recent log.", serverProps(listOf("server_id"))),

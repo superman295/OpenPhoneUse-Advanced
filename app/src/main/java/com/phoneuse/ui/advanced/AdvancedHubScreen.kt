@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.phoneuse.app.AppGraph
+import com.phoneuse.app.OperationMode
 import com.phoneuse.i18n.tr
 import com.phoneuse.background.AutonomousTaskService
 import com.phoneuse.background.TaskExecutionMode
@@ -193,6 +194,7 @@ private fun StatusTab() {
     var modelReady by remember { mutableStateOf<Boolean?>(null) }
     var githubReady by remember { mutableStateOf<Boolean?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
 
     suspend fun refresh() {
         AppGraph.connectors.store.load()
@@ -215,6 +217,32 @@ private fun StatusTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Operational Status & Diagnostics", "Status operacional e diagnóstico"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Execution mode", "Modo de execução"), style = MaterialTheme.typography.labelLarge)
+                    val modeLabels = mapOf(
+                        OperationMode.FAST to ("Fast" to "Rápido"),
+                        OperationMode.BALANCED to ("Balanced" to "Equilibrado"),
+                        OperationMode.ADVANCED to ("Advanced" to "Avançado"),
+                        OperationMode.MULTIAGENT to ("Multiagent" to "Multiagente"),
+                        OperationMode.DEVELOPMENT to ("Development" to "Desenvolvimento"),
+                        OperationMode.AUTONOMOUS to ("Autonomous" to "Autônomo"),
+                        OperationMode.CUSTOM to ("Custom" to "Personalizado"),
+                    )
+                    listOf(
+                        listOf(OperationMode.FAST, OperationMode.BALANCED, OperationMode.ADVANCED, OperationMode.MULTIAGENT),
+                        listOf(OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS, OperationMode.CUSTOM),
+                    ).forEach { rowModes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowModes.forEach { mode ->
+                                val label = modeLabels.getValue(mode)
+                                FilterChip(
+                                    selected = operationMode == mode,
+                                    onClick = { scope.launch { AppGraph.settings.setOperationMode(mode) } },
+                                    label = { Text(hubTr(label.first, label.second), style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
+                    }
+                    Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
                     Button(
                         enabled = !refreshing,
                         onClick = {
@@ -722,6 +750,8 @@ private fun MemoryTab() {
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var selectedScope by remember { mutableStateOf(MemoryScope.GLOBAL) }
+    var query by remember { mutableStateOf("") }
+    var editingMemoryId by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { AppGraph.scopedMemory.load() }
 
@@ -740,25 +770,42 @@ private fun MemoryTab() {
                     }
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(hubTr("Title", "Título")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text(hubTr("Content", "Conteúdo")) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(hubTr("Search saved memory", "Pesquisar memória salva")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Button(
                         enabled = title.isNotBlank() && content.isNotBlank(),
                         onClick = {
                             scope.launch {
-                                AppGraph.scopedMemory.save(selectedScope, title, content)
+                                if (editingMemoryId.isBlank()) {
+                                    AppGraph.scopedMemory.save(selectedScope, title, content)
+                                } else {
+                                    AppGraph.scopedMemory.update(editingMemoryId, title, content)
+                                }
                                 title = ""
                                 content = ""
+                                editingMemoryId = ""
                             }
                         },
-                    ) { Text(hubTr("Save Scoped Memory", "Salvar memória por escopo")) }
+                    ) { Text(if (editingMemoryId.isBlank()) hubTr("Save Scoped Memory", "Salvar memória por escopo") else hubTr("Update memory", "Atualizar memória")) }
                 }
             }
         }
-        items(entries, key = { it.id }) { e ->
+        val visibleEntries = entries.filter { e ->
+            query.isBlank() || e.title.contains(query, true) || e.content.contains(query, true) || e.tags.any { it.contains(query, true) }
+        }
+        items(visibleEntries, key = { it.id }) { e ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("[${e.scope}] ${e.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(e.content, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { scope.launch { AppGraph.scopedMemory.delete(e.id) } }) { Text(hubTr("Delete", "Excluir")) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            editingMemoryId = e.id
+                            selectedScope = e.scope
+                            title = e.title
+                            content = e.content
+                        }) { Text(hubTr("Edit", "Editar")) }
+                        TextButton(onClick = { scope.launch { AppGraph.scopedMemory.delete(e.id) } }) { Text(hubTr("Delete", "Excluir")) }
+                    }
                 }
             }
         }
@@ -939,6 +986,29 @@ private fun PluginsTab() {
                         },
                     ) { Text(hubTr("Install plugin", "Instalar plugin")) }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Advanced Extensions catalog", "Catálogo Advanced Extensions"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Trusted starter manifests. Their commands stay visible and are still confirmed by Termux risk rules when executed.", "Manifestos iniciais confiáveis. Seus comandos permanecem visíveis e ainda passam pelas confirmações de risco do Termux ao executar."), style = MaterialTheme.typography.bodySmall)
+                    com.phoneuse.plugins.PluginCatalog.entries.forEach { entry ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.id, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                Text(entry.summary, style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    runCatching { AppGraph.pluginStore.install(entry.manifestJson) }
+                                        .onSuccess { status = hubTr("Catalog extension installed: ", "Extensão do catálogo instalada: ") + it.manifest.name }
+                                        .onFailure { status = "ERROR: ${it.message}" }
+                                }
+                            }) { Text(hubTr("Install", "Instalar"), style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
                 }
             }
         }

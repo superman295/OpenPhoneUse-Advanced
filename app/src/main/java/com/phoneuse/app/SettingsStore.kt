@@ -28,6 +28,9 @@ enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, COMPATIBLE }
 
 enum class ReasoningEffort { LOW, MEDIUM, HIGH }
 
+/** Selectable operational behavior of the agent; CUSTOM keeps the individual model switches unchanged. */
+enum class OperationMode { FAST, BALANCED, ADVANCED, MULTIAGENT, DEVELOPMENT, AUTONOMOUS, CUSTOM }
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Settings "측면 버튼 길게 누르기": suggestions for the screen underneath, or only the input. */
@@ -85,6 +88,9 @@ class SettingsStore internal constructor(
     val fastMode: Flow<Boolean> = store.data.map { it[FAST_MODE] ?: DEFAULT_FAST_MODE }
     val reasoningEffort: Flow<ReasoningEffort> = store.data.map { prefs ->
         prefs[REASONING]?.let { s -> ReasoningEffort.entries.firstOrNull { it.name == s } } ?: ReasoningEffort.MEDIUM
+    }
+    val operationMode: Flow<OperationMode> = store.data.map { prefs ->
+        prefs[OPERATION_MODE]?.let { s -> OperationMode.entries.firstOrNull { it.name == s } } ?: OperationMode.BALANCED
     }
 
     /** The model-hosted web search tool; on by default. */
@@ -355,6 +361,10 @@ class SettingsStore internal constructor(
         store.edit { it[THEME] = v.name }
     }
 
+    suspend fun setOperationMode(v: OperationMode) {
+        store.edit { it[OPERATION_MODE] = v.name }
+    }
+
     suspend fun setRetentionDays(v: Int) {
         require(v in RETENTION_OPTIONS)
         store.edit { it[RETENTION] = v }
@@ -448,6 +458,7 @@ class SettingsStore internal constructor(
         private val COMPATIBLE_BASE_URL = stringPreferencesKey("compatible_base_url")
         private val FAST_MODE = booleanPreferencesKey("fast_mode")
         private val REASONING = stringPreferencesKey("reasoning_effort")
+        private val OPERATION_MODE = stringPreferencesKey("operation_mode")
         private val THEME = stringPreferencesKey("theme_mode")
         private val WEB_SEARCH = booleanPreferencesKey("web_search")
         private val ROUTINE_LIGHT = booleanPreferencesKey("routine_light_model")

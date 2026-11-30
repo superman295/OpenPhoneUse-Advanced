@@ -85,6 +85,25 @@ class ScopedMemoryStore(
         entry
     }
 
+    suspend fun update(entryId: String, title: String, content: String, tags: List<String>? = null): ScopedMemoryEntry? = mutex.withLock {
+        ensureLoadedLocked()
+        var updated: ScopedMemoryEntry? = null
+        _entries.value = _entries.value.map { entry ->
+            if (entry.id == entryId) {
+                val nextTags = tags ?: entry.tags
+                entry.copy(
+                    title = title.trim(),
+                    content = content.trim(),
+                    tags = nextTags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
+                    embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + nextTags.joinToString(" ")).toList(),
+                    updatedAtMs = now(),
+                ).also { updated = it }
+            } else entry
+        }
+        if (updated != null) persistLocked()
+        updated
+    }
+
     suspend fun delete(entryId: String): Boolean = mutex.withLock {
         ensureLoadedLocked()
         val before = _entries.value.size

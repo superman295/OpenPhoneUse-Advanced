@@ -55,6 +55,16 @@ object LocalApiServerManager {
             tasksJson = { tasksJson() },
             agentsJson = { agentsJson() },
             securityJson = { securityJson() },
+            pauseTask = { id ->
+                val rec = AppGraph.backgroundTasks.pause(id)
+                if (rec != null) AppGraph.audit.record("API", "task_pause", id)
+                rec != null
+            },
+            cancelTask = { id ->
+                val rec = AppGraph.backgroundTasks.cancel(id)
+                if (rec != null) AppGraph.audit.record("API", "task_cancel", id)
+                rec != null
+            },
             enqueueWebhookTask = { title, prompt, minutes ->
                 val record = AppGraph.backgroundTasks.enqueue(
                     title = title,

@@ -8,7 +8,7 @@ import com.phoneuse.security.AuditLogStore
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 
-/** Generates real Markdown, HTML, DOCX and PDF documents inside the authorized storage roots. */
+/** Generates real Markdown, HTML, DOCX, PDF, XLSX, PPTX and CSV documents inside the authorized storage roots. */
 internal class DocumentModule(
     private val files: AdvancedFileTools,
     private val gate: UserGate,
@@ -20,7 +20,7 @@ internal class DocumentModule(
         return try {
             when (name) {
                 "document_generate" -> generate(args)
-                "document_formats" -> ok("markdown (.md), html (.html), docx (.docx), pdf (.pdf). DOCX is a minimal WordprocessingML document; PDF is text-oriented simple pagination, not a full layout engine.")
+                "document_formats" -> ok("markdown (.md), html (.html), docx (.docx), pdf (.pdf), xlsx (.xlsx), pptx (.pptx), csv (.csv). DOCX/XLSX/PPTX are minimal Office Open XML files; PDF is text-oriented simple pagination, not a full layout engine.")
                 else -> fail("unknown tool $name")
             }
         } catch (e: IllegalArgumentException) {
@@ -64,11 +64,11 @@ internal class DocumentModule(
         val SPECS: List<ToolSpec> = listOf(
             ToolSpec(
                 "document_generate",
-                "Generate a real document file (Markdown, HTML, DOCX, or PDF) from supplied content inside authorized storage. Creates directories and asks before overwriting.",
+                "Generate a real document file (Markdown, HTML, DOCX, PDF, XLSX, PPTX, or CSV) from supplied content inside authorized storage. Creates directories and asks before overwriting.",
                 schema(
                     required = listOf("format", "title", "content"),
                     props = mapOf(
-                        "format" to prop("string", "markdown, html, docx, or pdf."),
+                        "format" to prop("string", "markdown, html, docx, pdf, xlsx, pptx, or csv."),
                         "title" to prop("string", "Document title."),
                         "content" to prop("string", "Document body. Simple #/## headings are recognized for HTML/DOCX."),
                         "output_path" to prop("string", "Optional output path in authorized storage. Default: Documents/OpenPhoneUse/title-timestamp.ext."),

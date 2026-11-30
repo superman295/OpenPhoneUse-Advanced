@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.window)
     // Place routines: geofences (Galaxy phones have Play services; without them place routines are off).
     implementation(libs.play.services.location)
+    implementation(libs.mlkit.text.recognition)
     // Home-screen widgets (widget/): Glance, and WorkManager for the Today brief's background refresh.
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

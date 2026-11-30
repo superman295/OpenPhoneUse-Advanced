@@ -17,6 +17,8 @@ class LocalApiServerTest {
             tokenProvider = { "test-token" },
             statusJson = { "{\"ok\":true}" },
             tasksJson = { "{\"tasks\":[]}" },
+            pauseTask = { it == "bg_test" },
+            cancelTask = { it == "bg_test" },
             enqueueWebhookTask = { title, prompt, minutes ->
                 WebhookTask("bg_test", title).also { enqueued = it }
             },
@@ -32,6 +34,9 @@ class LocalApiServerTest {
             assertEquals(202, hook.first)
             assertTrue(hook.second.contains("bg_test"))
             assertEquals("build", enqueued?.title)
+            assertEquals(200, request(port, "/api/tasks/bg_test/pause", token = "test-token", method = "POST", body = "{}").first)
+            assertEquals(200, request(port, "/api/tasks/bg_test/cancel", token = "test-token", method = "POST", body = "{}").first)
+            assertEquals(404, request(port, "/api/tasks/other/cancel", token = "test-token", method = "POST", body = "{}").first)
         } finally {
             server.stop()
         }

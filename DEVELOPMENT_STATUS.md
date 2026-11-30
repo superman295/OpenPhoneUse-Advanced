@@ -124,3 +124,14 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Hub avançado reorganizado em seções reais: Visão geral, Criar, Automatizar, Expandir e Sistema; as abas antigas foram agrupadas em sub-abas sem remover funcionalidades.
 - `:app:compileDebugKotlin` e `LocalApiServerTest` passaram após as alterações.
 
+## Continuação 2.0 — modos operacionais, extensões, SSH, OCR, documentos e memória
+
+- Sete modos operacionais selecionáveis na aba Status agora alteram comportamento real: esforço, web search, velocidade, limite de etapas e instruções de verificação/delegação/autonomia.
+- Catálogo Advanced Extensions com 10 extensões iniciais confiáveis instaláveis sem recompilar o APK.
+- SSH ganhou monitoramento remoto de recursos e transferência SCP upload/download confirmada.
+- OCR offline real implementado com ML Kit para imagens autorizadas (`ocr_image`).
+- Documentos ganharam CSV, XLSX e PPTX OOXML mínimos reais, além de Markdown/HTML/DOCX/PDF anteriores.
+- Memória ganhou pesquisa, edição com recomputação de embedding e exclusão no painel.
+- API local ganhou pausa/cancelamento autenticado de tarefas.
+- Testes novos/ampliados passaram para catálogo, OCR, SSH, documentos, memória e API; `:app:compileDebugKotlin` passou.
+

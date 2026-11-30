@@ -41,4 +41,42 @@ class DocumentGeneratorTest {
         assertEquals(DocumentGenerator.Format.PDF, DocumentGenerator.Format.parse("pdf"))
         assertTrue(DocumentGenerator.safeFileName("../Relatório Final!").endsWith("relatório-final"))
     }
+    @Test fun xlsxPptxAndCsvAreRealUsableOfficeArtifacts() {
+        val rows = DocumentGenerator.parseRows("Name,Value\nAlpha,42")
+        assertEquals(listOf("Name", "Value"), rows[0])
+        assertTrue(DocumentGenerator.csv("a,b\n\"x,y\",2").contains("\"x,y\""))
+
+        val xlsx = File(tmp.root, "sheet.xlsx")
+        DocumentGenerator.write(DocumentGenerator.Format.XLSX, "Plan", "Name,Value\nAlpha,42", xlsx)
+        val xlsxNames = zipNames(xlsx)
+        assertTrue("xl/workbook.xml" in xlsxNames)
+        assertTrue("xl/worksheets/sheet1.xml" in xlsxNames)
+        assertTrue(zipText(xlsx, "xl/worksheets/sheet1.xml").contains("Alpha"))
+
+        val pptx = File(tmp.root, "slides.pptx")
+        DocumentGenerator.write(DocumentGenerator.Format.PPTX, "Roadmap", "- implement\n- validate", pptx)
+        val pptxNames = zipNames(pptx)
+        assertTrue("ppt/presentation.xml" in pptxNames)
+        assertTrue("ppt/slides/slide1.xml" in pptxNames)
+        assertTrue(zipText(pptx, "ppt/slides/slide1.xml").contains("Roadmap"))
+    }
+
+    private fun zipNames(file: File): List<String> {
+        val names = mutableListOf<String>()
+        ZipInputStream(file.inputStream()).use { zip ->
+            while (true) names += (zip.nextEntry ?: break).name
+        }
+        return names
+    }
+
+    private fun zipText(file: File, wanted: String): String {
+        ZipInputStream(file.inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (e.name == wanted) return zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        error("missing zip entry $wanted")
+    }
+
 }

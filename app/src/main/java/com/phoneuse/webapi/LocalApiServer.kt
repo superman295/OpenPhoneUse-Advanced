@@ -31,6 +31,8 @@ class LocalApiServer(
     private val tasksJson: suspend () -> String,
     private val agentsJson: suspend () -> String = { "{\"agents\":[]}" },
     private val securityJson: suspend () -> String = { "{\"events\":[]}" },
+    private val pauseTask: suspend (String) -> Boolean = { false },
+    private val cancelTask: suspend (String) -> Boolean = { false },
     private val enqueueWebhookTask: suspend (title: String, prompt: String, maxDurationMinutes: Int) -> WebhookTask,
 ) {
     private var socket: ServerSocket? = null
@@ -137,6 +139,8 @@ class LocalApiServer(
             request.method == "GET" && path == "/api/security" -> Response(200, securityJson())
             request.method == "GET" && path == "/openapi.json" -> Response(200, openApiJson())
             request.method == "POST" && path == "/api/webhooks/agent" -> webhookAgent(request)
+            request.method == "POST" && path.startsWith("/api/tasks/") && path.endsWith("/pause") -> taskAction(path, "pause", pauseTask)
+            request.method == "POST" && path.startsWith("/api/tasks/") && path.endsWith("/cancel") -> taskAction(path, "cancel", cancelTask)
             else -> Response(404, jsonObject("error" to JsonPrimitive("not found")))
         }
     }
@@ -156,6 +160,17 @@ class LocalApiServer(
             "task_id" to JsonPrimitive(queued.id),
             "title" to JsonPrimitive(queued.title),
         ))
+    }
+
+    private suspend fun taskAction(path: String, action: String, handler: suspend (String) -> Boolean): Response {
+        val id = path.removePrefix("/api/tasks/").removeSuffix("/$action").trim('/')
+        if (!id.matches(Regex("^[A-Za-z0-9_-]{3,80}$"))) return Response(400, jsonObject("error" to JsonPrimitive("invalid task id")))
+        val changed = handler(id)
+        return if (changed) {
+            Response(200, jsonObject("changed" to JsonPrimitive(true), "task_id" to JsonPrimitive(id), "action" to JsonPrimitive(action)))
+        } else {
+            Response(404, jsonObject("error" to JsonPrimitive("task not found or not mutable")))
+        }
     }
 
     private fun authorized(request: Request, token: String): Boolean {
@@ -189,7 +204,9 @@ class LocalApiServer(
     "/api/tasks":{"get":{"summary":"Background task queue","responses":{"200":{"description":"JSON tasks"}}}},
     "/api/agents":{"get":{"summary":"Multi-agent profiles and state","responses":{"200":{"description":"JSON agents"}}}},
     "/api/security":{"get":{"summary":"Recent secret-redacted security audit events","responses":{"200":{"description":"JSON audit events"}}}},
-    "/api/webhooks/agent":{"post":{"summary":"Enqueue an autonomous agent task","responses":{"202":{"description":"Accepted"},"400":{"description":"Invalid JSON"},"401":{"description":"Unauthorized"}}}}
+    "/api/webhooks/agent":{"post":{"summary":"Enqueue an autonomous agent task","responses":{"202":{"description":"Accepted"},"400":{"description":"Invalid JSON"},"401":{"description":"Unauthorized"}}}},
+    "/api/tasks/{id}/pause":{"post":{"summary":"Pause a mutable background task","responses":{"200":{"description":"Paused"},"404":{"description":"Not found/not mutable"}}}},
+    "/api/tasks/{id}/cancel":{"post":{"summary":"Cancel a mutable background task","responses":{"200":{"description":"Cancelled"},"404":{"description":"Not found/not mutable"}}}}
   },
   "components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}}},
   "security":[{"bearerAuth":[]}]

@@ -30,6 +30,31 @@ object RemoteSshSupport {
         return parts.joinToString(" ")
     }
 
+    fun scpCommand(profile: RemoteServerProfile, localPath: String, remotePath: String, upload: Boolean, connectTimeoutSec: Int = 10): String {
+        RemoteServerStore.validate(profile)
+        require(localPath.isNotBlank()) { "local path is required" }
+        require(remotePath.isNotBlank()) { "remote path is required" }
+        val parts = mutableListOf(
+            "scp",
+            "-P", profile.port.toString(),
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "ConnectTimeout=${connectTimeoutSec.coerceIn(3, 60)}",
+        )
+        if (profile.keyPath.isNotBlank()) {
+            parts += "-i"
+            val keyPath = profile.keyPath.replaceFirst(Regex("^~(?=/)"), "/data/data/com.termux/files/home")
+            parts += RemoteServerStore.shellQuote(keyPath)
+        }
+        val local = RemoteServerStore.shellQuote(localPath)
+        val remote = RemoteServerStore.shellQuote(RemoteServerStore.target(profile) + ":" + remotePath)
+        parts += if (upload) listOf(local, remote) else listOf(remote, local)
+        return parts.joinToString(" ")
+    }
+
+    fun monitorCommand(): String =
+        "echo hostname=${'$'}(hostname); echo uptime=${'$'}(uptime -p 2>/dev/null || uptime); echo cpu_count=${'$'}(nproc 2>/dev/null || echo unknown); echo loadavg=${'$'}(cat /proc/loadavg 2>/dev/null || echo unknown); echo memory=${'$'}(free -h 2>/dev/null | awk '/^Mem:/ {print ${'$'}3\"/\"${'$'}2\" used\"}' || echo unknown); echo disk=${'$'}(df -h . 2>/dev/null | awk 'NR==2 {print ${'$'}3\"/\"${'$'}2\" used\"}' || echo unknown); echo processes=${'$'}(ps -eo comm --no-headers 2>/dev/null | wc -l || echo unknown)"
+
     fun scanHostCommand(host: String, port: Int): String {
         validateHostPort(host, port)
         return "ssh-keyscan -T 8 -p $port ${RemoteServerStore.shellQuote(host)} 2>/dev/null | ssh-keygen -lf -"

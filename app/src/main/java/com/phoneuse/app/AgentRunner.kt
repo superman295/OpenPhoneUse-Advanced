@@ -466,12 +466,46 @@ class AgentRunner(
             }
             st.usedMemories = chosen.filter { it.score > 0 }.map { MemoryRef(it.memory.id, it.memory.text) }
             val personalization = settings.personalization.first()
+            val operationMode = settings.operationMode.first()
+            val configuredEffort = settings.reasoningEffort.first()
+            val effectiveEffort = when (operationMode) {
+                OperationMode.FAST -> com.phoneuse.app.ReasoningEffort.LOW
+                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS ->
+                    if (configuredEffort == com.phoneuse.app.ReasoningEffort.LOW) com.phoneuse.app.ReasoningEffort.MEDIUM else configuredEffort
+                OperationMode.BALANCED, OperationMode.CUSTOM -> configuredEffort
+            }
+            val effectiveWebSearch = when (operationMode) {
+                OperationMode.FAST -> false
+                OperationMode.DEVELOPMENT, OperationMode.MULTIAGENT, OperationMode.ADVANCED -> true
+                else -> settings.webSearch.first()
+            }
+            val effectiveFast = when (operationMode) {
+                OperationMode.FAST -> true
+                OperationMode.AUTONOMOUS -> false
+                else -> settings.fastMode.first()
+            }
+            val maxSteps = when (operationMode) {
+                OperationMode.FAST -> 45
+                OperationMode.BALANCED, OperationMode.CUSTOM -> 150
+                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT -> 220
+                OperationMode.AUTONOMOUS -> 260
+            }
             // The instructions stay the same from message to message (prompt cache); the matching memories
             // go in a developer message just before this one.
             // Built from settings only (not from where the message came from): a card run's instructions and
             // tools match a typed run's, and remember is refused there instead. Toggling memory, web search
             // or a connector failing still changes them, and costs that message its cache hit.
-            val instructions = AgentPrompt.build(personalization, policy.inject, policy.offerRemember, settings.webSearch.first())
+            val baseInstructions = AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
+            val modeInstructions = when (operationMode) {
+                OperationMode.FAST -> "Operational mode FAST: prefer direct answers, minimal tool use, low cost, and stop early when the result is sufficiently verified."
+                OperationMode.BALANCED -> "Operational mode BALANCED: combine speed and verification proportionally to task risk."
+                OperationMode.ADVANCED -> "Operational mode ADVANCED: plan before acting, critique your own intermediate decisions, independently verify important results, and revise the plan after errors."
+                OperationMode.MULTIAGENT -> "Operational mode MULTIAGENT: decompose independent work, use agent_delegate for suitable specialist subtasks, compare specialist results, and prevent file/UI conflicts."
+                OperationMode.DEVELOPMENT -> "Operational mode DEVELOPMENT: inspect the project, plan implementation, edit real files, run builds/tests when available, analyze failures, iterate within limits, and report only verified outcomes."
+                OperationMode.AUTONOMOUS -> "Operational mode AUTONOMOUS: use durable background tasks/checkpoints for long work, separate headless work from UI-dependent work, recover from failures honestly, and never claim completion without verification."
+                OperationMode.CUSTOM -> "Operational mode CUSTOM: respect the user's manually selected model, effort, helper, web-search, and agent configuration."
+            }
+            val instructions = baseInstructions + "\n\n# Operational mode\n" + modeInstructions
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
             st.runTitle = title
@@ -489,9 +523,9 @@ class AgentRunner(
             val options = ModelOptions(
                 // Routines use the light model when "루틴은 가벼운 모델로" is on.
                 if (source == Source.ROUTINE) settings.routineModel.first() else settings.model.first(),
-                settings.fastMode.first(),
-                settings.reasoningEffort.first().name.lowercase(),
-                webSearch = settings.webSearch.first(),
+                effectiveFast,
+                effectiveEffort.name.lowercase(),
+                webSearch = effectiveWebSearch,
                 promptCacheKey = "phoneuse-conversation-$id",
                 verbosity = personalization.length.verbosity,
             )
@@ -566,6 +600,8 @@ class AgentRunner(
                             com.phoneuse.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
+                            com.phoneuse.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
                             com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
@@ -637,6 +673,7 @@ class AgentRunner(
                     st.runExecutor = it
                 },
                 queue,
+                maxSteps = maxSteps,
                 instructions = instructions,
                 onTimings = { Log.i(TAG, "timing ${it.format()}") },
                 helperModel = helperModel,

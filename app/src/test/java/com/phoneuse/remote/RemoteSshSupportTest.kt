@@ -49,4 +49,22 @@ class RemoteSshSupportTest {
             RemoteSshSupport.trustHostCommand("builder.example.com", 22, "SHA256:short")
         }
     }
+    @Test
+    fun scpCommandQuotesPathsAndUsesSecureSshOptions() {
+        val cmd = RemoteSshSupport.scpCommand(profile, "/sdcard/a file.txt", "remote dir/out.txt", upload = true)
+        assertTrue(cmd.startsWith("scp -P 2222"))
+        assertTrue(cmd.contains("BatchMode=yes"))
+        assertTrue(cmd.contains("StrictHostKeyChecking=yes"))
+        assertTrue(cmd.contains("'/sdcard/a file.txt'"))
+        assertTrue(cmd.contains("ubuntu@builder.example.com:remote dir/out.txt"))
+    }
+
+    @Test
+    fun monitorCommandIsReadOnlyAndReportsResources() {
+        val cmd = RemoteSshSupport.monitorCommand()
+        assertTrue(cmd.contains("memory="))
+        assertTrue(cmd.contains("disk="))
+        assertTrue(cmd.contains("loadavg="))
+    }
+
 }
