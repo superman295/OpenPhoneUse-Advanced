@@ -137,6 +137,7 @@ class AutonomousTaskService : Service() {
                     store.update(task.id) {
                         it.copy(status = BackgroundTaskStatus.COMPLETED, progressPercent = 100, resultSummary = "Completed")
                     }
+                    AppGraph.webhookDispatcher.emit("task.completed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
             } catch (e: Exception) {
                 val cur = store.get(task.id)
@@ -152,6 +153,9 @@ class AutonomousTaskService : Service() {
                         retryCount = retries,
                         lastError = e.message ?: "Execution error",
                     )
+                }
+                if (retries > (cur?.maxRetries ?: 0) && !isNet) {
+                    AppGraph.webhookDispatcher.emit("task.failed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
                 if (isNet) {
                     BackgroundTaskWorker.scheduleRecovery(applicationContext)

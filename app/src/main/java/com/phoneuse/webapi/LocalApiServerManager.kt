@@ -63,6 +63,7 @@ object LocalApiServerManager {
                 // The service context is unavailable in this process-wide singleton; use AppGraph's application context.
                 AutonomousTaskService.start(AppGraph.appContext)
                 AppGraph.audit.record("API", "webhook_agent", record.id)
+                AppGraph.webhookDispatcher.emit("task.enqueued", "{\"id\":\"${record.id}\",\"title\":\"${escape(record.title)}\"}")
                 WebhookTask(record.id, record.title)
             },
         )

@@ -569,6 +569,7 @@ class AgentRunner(
                             com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
@@ -612,6 +613,7 @@ class AgentRunner(
                                             com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
                                             com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
                                         )

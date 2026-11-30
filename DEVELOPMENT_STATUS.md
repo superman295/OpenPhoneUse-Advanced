@@ -90,3 +90,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Entradas de memória agora persistem embeddings hashing locais e suportam escopos `EPISODIC` e `PROCEDURAL` no agente e na interface.
 - Entradas antigas sem embedding continuam compatíveis e recebem cálculo sob demanda durante a busca.
 - Teste novo aprovado: `ScopedMemoryEmbeddingTest`.
+
+## Continuação 2.0 — webhooks de saída
+
+- Assinaturas HTTPS/loopback implementadas com segredo HMAC-SHA256, ferramentas `webhook_list/add/delete`, eventos `task.enqueued`, `task.completed` e `task.failed`.
+- Entrega é real, assinada e com três tentativas em memória; não é durável se Android encerrar o processo, limitação documentada.
+- Teste novo aprovado: `OutboundWebhooksTest`.

@@ -12,6 +12,8 @@ import com.phoneuse.projects.CodingSessionEngine
 import com.phoneuse.projects.ProjectWorkspaceStore
 import com.phoneuse.plugins.PluginStore
 import com.phoneuse.remote.RemoteServerStore
+import com.phoneuse.webhooks.OutboundWebhookStore
+import com.phoneuse.webhooks.OutboundWebhookDispatcher
 import com.phoneuse.security.AuditLogStore
 import com.phoneuse.termux.TermuxCommandBridge
 import java.io.File
@@ -105,6 +107,12 @@ object AppGraph {
 
     /** Installed declarative plugins and their dynamic tools. */
     lateinit var pluginStore: PluginStore
+        private set
+
+    /** Signed outbound webhook subscriptions and best-effort dispatcher. */
+    lateinit var webhookStore: OutboundWebhookStore
+        private set
+    lateinit var webhookDispatcher: OutboundWebhookDispatcher
         private set
 
     /** Secret-redacted security & action audit log. */
@@ -213,6 +221,8 @@ object AppGraph {
         remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
         pluginStore = PluginStore(File(advDir, "plugins.json"))
         scope.launch { runCatching { pluginStore.load() } }
+        webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
+        webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope)
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
