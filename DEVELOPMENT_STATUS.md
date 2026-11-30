@@ -1,4 +1,10 @@
 
+## Atualização 3.1.3 — correção final WorkManager (2026-11-30)
+
+Removida combinação inválida de expedited+battery constraints e adicionado tipo foreground `dataSync` à promoção do worker no Android 10+.
+
+Validação local 3.1.3: 1.676 testes, 0 falhas, 0 erros, 1 skipped; lint e assembleRelease assinado aprovados. SHA-256 do APK: .
+
 ## Atualização 3.1.2 — robustez final de API/background/CSV (2026-11-30)
 
 Corrigidos os últimos achados da revisão: autenticação da API local antes de ler corpos, recuperação WorkManager sem reenfileirar tarefa ativa e com foreground/retry diante de restrições do Android, além de preservação de números negativos estritamente numéricos no CSV.

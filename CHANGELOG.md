@@ -2,6 +2,13 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.1.3] - 2026-11-30
+
+### Correção final do worker de recuperação
+
+- Removida combinação inválida de trabalho acelerado com restrição de bateria.
+- Promoção foreground do WorkManager passa a declarar tipo `dataSync` no Android 10+.
+
 ## [3.1.2] - 2026-11-30
 
 ### Correções finais de robustez
