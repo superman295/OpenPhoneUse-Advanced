@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.phoneuse.R
+import com.phoneuse.i18n.tr
 import com.phoneuse.app.AppGraph
 import com.phoneuse.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -64,7 +65,7 @@ class AutonomousTaskService : Service() {
             }
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification("OpenPhoneUse Advanced", "Checking autonomous task queue...", 0))
+        startForeground(NOTIFICATION_ID, buildNotification("OpenPhoneUse Advanced", tr("Checking autonomous task queue...", "백그라운드 작업을 확인하는 중...", "Verificando fila de tarefas autônomas..."), 0))
 
         if (workerJob?.isActive != true) {
             workerJob = scope.launch {
@@ -86,7 +87,7 @@ class AutonomousTaskService : Service() {
                 store.update(task.id) {
                     it.copy(status = BackgroundTaskStatus.PAUSED, lastError = "Paused: battery below 10% and not charging.")
                 }
-                notifyProgress(task.title, "Paused due to low battery (<10%)", task.progressPercent)
+                notifyProgress(task.title, tr("Paused due to low battery (<10%)", "배터리 부족으로 일시 중지(<10%)", "Pausado por bateria fraca (<10%)"), task.progressPercent)
                 break
             }
 
@@ -94,7 +95,7 @@ class AutonomousTaskService : Service() {
                 store.update(task.id) {
                     it.copy(status = BackgroundTaskStatus.WAITING_SCREEN_UNLOCK)
                 }
-                notifyProgress(task.title, "Waiting for screen unlock (UI task)", task.progressPercent)
+                notifyProgress(task.title, tr("Waiting for screen unlock (UI task)", "화면 잠금 해제 대기 중(UI 작업)", "Aguardando desbloqueio da tela (tarefa de interface)"), task.progressPercent)
                 delay(5_000L)
                 continue
             }
@@ -104,13 +105,13 @@ class AutonomousTaskService : Service() {
                     it.copy(status = BackgroundTaskStatus.WAITING_NETWORK, lastError = "Waiting for network connectivity.")
                 }
                 BackgroundTaskWorker.scheduleRecovery(applicationContext)
-                notifyProgress(task.title, "Waiting for internet connection...", task.progressPercent)
+                notifyProgress(task.title, tr("Waiting for internet connection...", "인터넷 연결 대기 중...", "Aguardando conexão com a internet..."), task.progressPercent)
                 break
             }
 
             store.update(task.id) { it.copy(status = BackgroundTaskStatus.RUNNING, lastError = null) }
             store.addCheckpoint(task.id, task.checkpoints.size, "Started in AutonomousTaskService", progressPercent = 10)
-            notifyProgress(task.title, "Running autonomously...", 15)
+            notifyProgress(task.title, tr("Running autonomously...", "자율 실행 중...", "Executando autonomamente..."), 15)
 
             val promptWithResume = buildString {
                 append(task.prompt)
@@ -193,7 +194,7 @@ class AutonomousTaskService : Service() {
             val mgr = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Autonomous Background Tasks",
+                tr("Autonomous Background Tasks", "자율 백그라운드 작업", "Tarefas autônomas em segundo plano"),
                 NotificationManager.IMPORTANCE_LOW,
             )
             mgr.createNotificationChannel(channel)
@@ -225,7 +226,7 @@ class AutonomousTaskService : Service() {
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setProgress(100, progress.coerceIn(0, 100), progress <= 0)
-            .addAction(0, "Pause", pauseIntent)
+            .addAction(0, tr("Pause", "일시 중지", "Pausar"), pauseIntent)
             .build()
     }
 

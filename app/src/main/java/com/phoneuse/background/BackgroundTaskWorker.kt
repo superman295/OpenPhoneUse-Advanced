@@ -50,5 +50,14 @@ class BackgroundTaskWorker(
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, req)
         }
+
+        /** Boot/update recovery may run without network; the service itself re-queues network-dependent work. */
+        fun scheduleBootRecovery(context: Context) {
+            val req = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, req)
+        }
     }
 }

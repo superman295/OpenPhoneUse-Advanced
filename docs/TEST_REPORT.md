@@ -1,4 +1,21 @@
-# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 3.0
+# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 3.1
+
+## Validação 3.1.0 — interface estilo ChatGPT, economia e segundo plano (2026-11-30)
+
+| Verificação | Resultado | Evidência |
+|---|---:|---|
+| `:app:testDebugUnitTest` | **1.674 testes, 0 falhas, 0 erros, 1 skipped** | `app/build/test-results/testDebugUnitTest` |
+| `:app:lintDebug` | **Aprovado** | `app/build/reports/lint-results-debug.html` |
+| `:app:lintRelease` | **Aprovado** | `app/build/reports/lint-results-release.html` |
+| `:app:assembleRelease` assinado | **Aprovado** | `dist/OpenPhoneUse-Advanced-v3.1.0-release.apk` |
+| SHA-256 do APK final | `ade2951dd22439211d2780fd09bf0dfc1aba50c679ed2026fefde50c0a777b74` | `dist/OpenPhoneUse.apk.sha256` |
+| Assinatura V2 | Certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` preservado | `apksigner verify --print-certs` |
+| Interface redesenhada | **Compilada e verificada visualmente em emulador Android durante desenvolvimento** | screenshots locais `/tmp/opua-home.png`, `/tmp/opua-drawer.png`, `/tmp/opua-dark.png` (revisão visual pré-entrega) |
+
+Cobertura funcional relevante: conversas simples compactam histórico/instruções/verbosidade; modo econômico reduz orçamento de histórico/imagens; boot receiver reagenda recuperação WorkManager da fila autônoma; notificações de segundo plano traduzidas; busca de conversas e novo menu lateral compilados.
+
+Limitações: screenshots de pré-entrega foram capturados antes da microcorreção que oculta o título “Hoje” vazio; não houve validação física no Galaxy A54, nem teste com API real/conta Groq nesta etapa; recuperação pós-boot depende do Android permitir receivers/WorkManager no aparelho e da política de bateria do fabricante.
+
 
 ## 1. Testes Automatizados Executados (Ambiente CI / VM Linux)
 

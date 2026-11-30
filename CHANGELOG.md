@@ -2,6 +2,17 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.1.0] - 2026-11-30
+
+### Interface inspirada no ChatGPT, economia adicional e segundo plano
+
+- Redesenho visual da experiência principal para ficar mais próxima do padrão do ChatGPT móvel: paleta neutra clara/escura, tipografia do sistema, tela inicial com saudação central, sugestões em cartões arredondados, composer em cápsula, barra superior minimalista e menu lateral com busca de conversas.
+- Menu lateral passa a ter busca real de conversas e visual mais limpo, preservando Rotinas, Central avançada, painel de funções da IA, configurações e histórico.
+- Tema escuro/claro aproximado do padrão ChatGPT sem copiar marca, logotipo ou recursos protegidos; todas as funções avançadas do OpenPhoneUse permanecem disponíveis.
+- Otimizações adicionais de tokens: conversas simples reduzem histórico/instruções operacionais; modo econômico reduz orçamento de histórico e imagens, força verbosidade baixa quando suportada e instrui saídas compactas.
+- Execução em segundo plano aprimorada: notificações do serviço autônomo localizadas e recuperação de tarefas persistentes também após reinicialização/atualização do aparelho via WorkManager.
+- Ocultado o cabeçalho “Hoje” quando não há conteúdo real, evitando espaço vazio na home.
+
 ## [3.0.1] - 2026-11-30
 
 ### Correção de orçamento de tokens, idioma e retrato

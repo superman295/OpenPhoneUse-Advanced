@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -106,12 +107,41 @@ fun HomeContent(
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 22.dp),
         ) {
-            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = if (wide) 18.dp else 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(homeDateLine(now, zone), style = MonoStyle, fontSize = 12.5.sp, color = c.textSub)
-                Text(tr("Today", "오늘 챙길 것"), fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = c.text)
+                Text(
+                    tr("What can I do for you?", "무엇을 도와드릴까요?", "O que posso fazer por você?"),
+                    fontSize = if (wide) 30.sp else 28.sp,
+                    lineHeight = if (wide) 38.sp else 36.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                    color = c.text,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    tr("Ask, automate, code or control your phone.", "질문, 자동화, 코딩, 폰 제어를 말해 보세요.", "Pergunte, automatize, programe ou controle seu celular."),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = c.textSub,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
             }
 
             val nudges = remember(nudgeLog, now) { NudgeLog.active(nudgeLog, now) }
+            if (nudges.isNotEmpty() || tiles.isNotEmpty()) {
+                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(tr("Today", "오늘 챙길 것", "Hoje"), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                }
+            }
+
             if (nudges.isNotEmpty()) NudgeCards(nudges, now, onNudgeAction, onNudgeClose)
 
             if (tiles.isNotEmpty()) {
@@ -124,7 +154,7 @@ fun HomeContent(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Try it now", "바로 해보기"), Modifier.padding(horizontal = 4.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)
+                    Text(tr("Suggestions", "바로 해보기", "Sugestões"), Modifier.padding(horizontal = 4.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)
                     for (row in QUICK_ACTIONS.chunked(3)) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (qa in row) QuickTile(qa, Modifier.weight(1f).fillMaxHeight()) { onQuickAction(qa) }
@@ -167,7 +197,7 @@ fun HomeContent(
 @Composable
 private fun QuickTile(qa: QuickAction, modifier: Modifier, label: String = qa.label, onClick: () -> Unit) {
     val c = pu
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
             .heightIn(min = 78.dp)

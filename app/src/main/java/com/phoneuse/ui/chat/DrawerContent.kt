@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -41,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,28 +146,61 @@ fun DrawerContent(
     var confirmDelete by remember { mutableStateOf<Conversation?>(null) }
     val now = remember(conversations) { System.currentTimeMillis() }
     val zone = remember { ZoneId.systemDefault() }
-    val groups = remember(conversations, now) { groupConversations(conversations, now, zone) }
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(conversations, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) conversations else conversations.filter { it.title.lowercase().contains(q) }
+    }
+    val groups = remember(filtered, now) { groupConversations(filtered, now, zone) }
 
     Column(modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("OpenPhoneUse", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = c.text)
-            val pill = RoundedCornerShape(20.dp)
+        }
+
+        val searchShape = RoundedCornerShape(20.dp)
+        Box(
+            Modifier
+                .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(searchShape)
+                .background(c.sunken)
+                .border(1.dp, c.lineSoft, searchShape)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                Text(tr("Search chats", "대화 검색", "Buscar conversas"), fontSize = 14.sp, color = c.textSub)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = c.text),
+                cursorBrush = SolidColor(c.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        run {
+            val tool = RoundedCornerShape(14.dp)
             Row(
                 Modifier
-                    .height(40.dp)
-                    .clip(pill)
-                    .background(c.surface)
-                    .border(1.dp, c.line, pill)
+                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 4.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(tool)
                     .clickable(role = Role.Button, onClick = onNewChat)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(PuIcons.Plus, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(tr("New chat", "새 대화"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.text)
+                Icon(PuIcons.Plus, null, tint = c.text, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(tr("New chat", "새 대화", "Nova conversa"), Modifier.weight(1f), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
             }
         }
 
@@ -210,7 +246,7 @@ fun DrawerContent(
 
         if (groups.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
-                Text(tr("No chats yet", "아직 대화가 없어요"), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
+                Text(if (query.isBlank()) tr("No chats yet", "아직 대화가 없어요", "Ainda não há conversas") else tr("No chats found", "검색 결과가 없어요", "Nenhuma conversa encontrada"), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
                 Spacer(Modifier.height(4.dp))
                 Text(tr("Chats pile up here once you ask for something.", "할 일을 말하면 여기에 쌓여요."), fontSize = 13.sp, color = c.textSub)
             }

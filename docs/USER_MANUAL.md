@@ -1,6 +1,9 @@
-# Manual de Utilização — OpenPhoneUse Advanced 3.0
+# Manual de Utilização — OpenPhoneUse Advanced 3.1
 
 ### Limite dinâmico de ferramentas (2.0.1)
+
+
+Na versão 3.1.0, a tela principal usa uma interface inspirada no ChatGPT móvel: saudação central, composer em cápsula, menu lateral com busca e tema neutro claro/escuro. As funções avançadas continuam no menu lateral em **Central avançada** e no painel **Funções da IA**. Tarefas longas devem ser pedidas explicitamente como tarefa em segundo plano/autônoma; tarefas headless continuam com o app minimizado dentro das restrições do Android, enquanto tarefas de interface exigem tela desbloqueada.
 
 Na aba **Status**, os campos **ITPM/TPM/RPM/RPD** configuram o orçamento local por provedor/modelo. Para endpoints Groq/qwen compatíveis o padrão automático é 7.000 tokens de entrada por minuto, 7.000 tokens totais por minuto, 30 requisições por minuto e 14.400 requisições por dia. O painel abaixo mostra a estimativa da última requisição por componente e o uso compartilhado da janela. O **modo econômico** reduz ferramentas/limites para APIs gratuitas. A contabilidade é local ao processo; se o Android encerrar o app, a janela recomeça.
 

@@ -231,9 +231,12 @@ class RoutineBootReceiver : BroadcastReceiver() {
                 com.phoneuse.app.DailySummary.schedule(context, com.phoneuse.app.AppGraph.settings.summaryMinute.first())
             } catch (e: Exception) {
                 Log.e("Routines", "daily summary reschedule failed", e)
-            } finally {
-                done.finish()
             }
+            // Persistent autonomous tasks also need a recovery path after reboot/update; the worker checks
+            // the durable queue before starting the foreground service, so idle installs do not keep it alive.
+            runCatching { com.phoneuse.background.BackgroundTaskWorker.scheduleBootRecovery(context) }
+                .onFailure { Log.e("Routines", "background task recovery scheduling failed", it) }
+            done.finish()
         }
     }
 }

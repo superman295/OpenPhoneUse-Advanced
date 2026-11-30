@@ -419,9 +419,12 @@ class AgentRunner(
             val firstId = conversationId ?: chats.createConversation(Attachment.title(text, attachments, TITLE_CHARS))
             st.conversation = firstId
             _activeConversation.value = firstId
+            val simpleConversation = attachments.isEmpty() && com.phoneuse.agent.ToolSelection.simpleConversation(text)
+            val economyMode = settings.economyMode.first()
             // One image budget per request: this message's photos first, then the newest earlier ones
-            // (re-read from app storage).
-            val budget = ImageBudget()
+            // (re-read from app storage). Economy mode sends less image/history context, while TokenBudget can
+            // still recover omitted older material from persisted conversations when needed.
+            val budget = ImageBudget(if (economyMode) ImageBudget.ECONOMY_MAX_CHARS else ImageBudget.MAX_CHARS)
             val message = withContext(Dispatchers.IO) {
                 HistoryBuilder.userItem(text, attachments, withContent = true, loadImage = budget.load(attachmentStore::loadImage))
             }
@@ -430,7 +433,11 @@ class AgentRunner(
                 emptyList()
             } else {
                 withContext(Dispatchers.IO) {
-                    HistoryBuilder.build(chats.messages(firstId).first(), loadImage = budget.load(attachmentStore::loadImage))
+                    HistoryBuilder.build(
+                        chats.messages(firstId).first(),
+                        maxChars = if (simpleConversation) 2_000 else if (economyMode) 12_000 else 24_000,
+                        loadImage = budget.load(attachmentStore::loadImage),
+                    )
                 }
             }
             // A conversation deleted meanwhile (retention, another screen): the run moves to a new one.
@@ -449,8 +456,6 @@ class AgentRunner(
                 overlay.update(AgentEvent.Failed(msg.notSignedIn))
                 return
             }
-            val simpleConversation = attachments.isEmpty() && com.phoneuse.agent.ToolSelection.simpleConversation(text)
-            val economyMode = settings.economyMode.first()
             // Memory for this message: the prompt's "기억" block, and the chips of the ones that match it.
             val memoryOn = settings.memoryEnabled.first() && !simpleConversation
             val policy = RunMemoryPolicy.of(memoryOn, settings.autoRemember.first(), source)
@@ -523,7 +528,14 @@ class AgentRunner(
                 OperationMode.AUTONOMOUS -> "Operational mode AUTONOMOUS: use durable background tasks/checkpoints for long work, separate headless work from UI-dependent work, recover from failures honestly, and never claim completion without verification."
                 OperationMode.CUSTOM -> "Operational mode CUSTOM: respect the user's manually selected model, effort, helper, web-search, and agent configuration."
             }
-            val instructions = baseInstructions + "\n\n# Operational mode\n" + modeInstructions
+            val economyInstructions = if (economyMode) {
+                "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
+            } else ""
+            val instructions = if (simpleConversation) {
+                baseInstructions + economyInstructions
+            } else {
+                baseInstructions + "\n\n# Operational mode\n" + modeInstructions + economyInstructions
+            }
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
             st.runTitle = title
@@ -545,7 +557,7 @@ class AgentRunner(
                 effectiveEffort.name.lowercase(),
                 webSearch = effectiveWebSearch,
                 promptCacheKey = "phoneuse-conversation-$id",
-                verbosity = personalization.length.verbosity,
+                verbosity = if (economyMode || simpleConversation) "low" else personalization.length.verbosity,
             )
             suspend fun budgeted(mode: com.phoneuse.app.AuthMode, modelName: String, client: com.phoneuse.model.ModelClient): com.phoneuse.model.ModelClient {
                 val key = mode.name + "/" + modelName

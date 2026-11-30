@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -798,7 +799,7 @@ private fun AppRoot(
                             drawerState = drawerState,
                             modifier = Modifier.width(318.dp),
                             drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-                            drawerContainerColor = c.surface,
+                            drawerContainerColor = if (c.dark) Color(0xFF171717) else Color(0xFFF9F9F9),
                             windowInsets = WindowInsets(0, 0, 0, 0),
                         ) {
                             drawer(Modifier.fillMaxWidth())
@@ -808,7 +809,7 @@ private fun AppRoot(
                 )
                 when {
                     fold.mode == FoldMode.TWO_PANE -> Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.width(LIST_RAIL).fillMaxHeight().background(c.surface)) {
+                        Box(Modifier.width(LIST_RAIL).fillMaxHeight().background(if (c.dark) Color(0xFF171717) else Color(0xFFF9F9F9))) {
                             drawer(Modifier.fillMaxWidth())
                         }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -836,7 +837,7 @@ private fun AppRoot(
                         @Composable
                         fun panes() = Row(Modifier.fillMaxSize()) {
                             if (fold.listRail) {
-                                Box(Modifier.width(LIST_RAIL).fillMaxHeight().background(c.surface)) {
+                                Box(Modifier.width(LIST_RAIL).fillMaxHeight().background(if (c.dark) Color(0xFF171717) else Color(0xFFF9F9F9))) {
                                     drawer(Modifier.fillMaxWidth())
                                 }
                                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))

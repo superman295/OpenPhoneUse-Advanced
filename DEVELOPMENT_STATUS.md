@@ -1,4 +1,16 @@
 
+## Atualização 3.1.0 — interface estilo ChatGPT, economia e segundo plano (2026-11-30)
+
+Implementado sem remover recursos da 3.0.1:
+
+- redesign da home, composer, barra superior, tema claro/escuro e menu lateral inspirado no padrão visual do ChatGPT móvel, sem copiar marca/logotipo/assets proprietários;
+- busca real de conversas no menu lateral e cabeçalho "Hoje" exibido apenas quando há conteúdo;
+- tipografia do sistema em vez de fontes baixadas em runtime, reduzindo dependência de rede e aproximando a aparência nativa;
+- conversas simples passam a limitar histórico e omitir instruções operacionais pesadas; modo econômico reduz imagens/histórico, força `verbosity=low` quando o provedor suporta e orienta respostas compactas;
+- notificações do serviço autônomo traduzidas e recuperação de tarefas persistentes após reboot/update agendada pelo receiver de boot existente + WorkManager.
+
+Limitações honestas: a interface é uma aproximação do padrão visual do ChatGPT, não uma cópia pixel-perfect nem uso de recursos protegidos da OpenAI. Trabalho em segundo plano continua sujeito às restrições de bateria/process death do Android; tarefas de interface continuam exigindo tela desbloqueada. Não há teste físico no Galaxy A54 nesta etapa.
+
 ## Atualização 3.0.1 — tokens, funções, português e retrato (2026-11-30)
 
 Implementado sobre a 3.0.0 sem remover funcionalidades:
