@@ -221,7 +221,7 @@ object AppGraph {
             tokenProvider = { settings.readSecret("termux_bridge_token") },
         )
         projects = ProjectWorkspaceStore(File(advDir, "projects.json"), advancedFiles)
-        codingEngine = CodingSessionEngine(projects, advancedFiles)
+        codingEngine = CodingSessionEngine(projects, advancedFiles, stateFile = File(advDir, "coding_sessions.json"))
         github = GitHubClient(
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },

@@ -4,6 +4,7 @@ import com.phoneuse.files.AdvancedFileTools
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,4 +68,21 @@ class ProjectWorkspaceTest {
         engine.updateStep("p1", "step_2", "completed")
         assertTrue(engine.checkCompletionGate("p1").first)
     }
+    @Test fun codingPlanStateSurvivesEngineRecreation() = runBlocking {
+        val root = tmp.newFolder("persistent_plan")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val stateFile = File(root, "coding_sessions.json")
+        val first = CodingSessionEngine(store, tools, stateFile = stateFile)
+        first.startPlan("p1", "goal", listOf("inspect", "fix"), buildVerificationRequired = true)
+        first.updateStep("p1", "step_1", "completed", "evidence")
+        first.recordVerification("p1", "build", 1, "compile error at line 1")
+
+        val second = CodingSessionEngine(store, tools, stateFile = stateFile)
+        val restored = second.getState("p1")
+        assertNotNull(restored)
+        assertEquals("completed", restored!!.steps.first().status)
+        assertEquals(1, restored.consecutiveFailures)
+    }
+
 }

@@ -105,6 +105,13 @@ class SettingsStore internal constructor(
      */
     val helperModel: Flow<Boolean> = store.data.map { it[HELPER] ?: true }
 
+    /** Autonomy depth: 1 supervised/short, 2 balanced, 3 prolonged. Affects step budget, not safety gates. */
+    val autonomyLevel: Flow<Int> = store.data.map { it[AUTONOMY_LEVEL] ?: 2 }
+
+    suspend fun setAutonomyLevel(level: Int) {
+        store.edit { it[AUTONOMY_LEVEL] = level.coerceIn(1, 3) }
+    }
+
     /** Global cap for tool schemas sent in one model call; provider/model-specific overrides are stored below. */
     val maxToolsPerModel: Flow<Int> = store.data.map { it[MAX_TOOLS_PER_MODEL] ?: 128 }
 
@@ -498,6 +505,7 @@ class SettingsStore internal constructor(
         private val HELPER = booleanPreferencesKey("helper_model")
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
+        private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")
         private val AUTO_REMEMBER = booleanPreferencesKey("auto_remember")
         private val CALL_NAME = stringPreferencesKey("call_name")

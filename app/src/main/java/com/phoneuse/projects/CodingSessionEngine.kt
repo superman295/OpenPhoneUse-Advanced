@@ -1,6 +1,8 @@
 package com.phoneuse.projects
 
 import com.phoneuse.files.AdvancedFileTools
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
@@ -13,8 +15,30 @@ class CodingSessionEngine(
     private val store: ProjectWorkspaceStore,
     private val fileTools: AdvancedFileTools,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Optional durable state file; when present coding plans survive process death and can be resumed. */
+    private val stateFile: File? = null,
 ) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val sessions = mutableMapOf<String, CodingSessionState>()
+    private var loaded = false
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        stateFile?.takeIf { it.isFile }?.let { file ->
+            runCatching {
+                json.decodeFromString<List<CodingSessionState>>(file.readText()).forEach { sessions[it.projectId] = it }
+            }
+        }
+        loaded = true
+    }
+
+    private fun persist() {
+        val file = stateFile ?: return
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(sessions.values.toList()))
+        tmp.renameTo(file)
+    }
 
     fun startPlan(
         projectId: String,
@@ -22,6 +46,7 @@ class CodingSessionEngine(
         stepTitles: List<String>,
         buildVerificationRequired: Boolean = true,
     ): CodingSessionState {
+        ensureLoaded()
         val state = CodingSessionState(
             projectId = projectId,
             goal = goal,
@@ -32,18 +57,24 @@ class CodingSessionEngine(
             updatedAtMs = now(),
         )
         sessions[projectId] = state
+        persist()
         return state
     }
 
-    fun getState(projectId: String): CodingSessionState? = sessions[projectId]
+    fun getState(projectId: String): CodingSessionState? {
+        ensureLoaded()
+        return sessions[projectId]
+    }
 
     fun updateStep(projectId: String, stepId: String, status: String, verificationOutput: String = ""): CodingSessionState {
+        ensureLoaded()
         val cur = sessions[projectId] ?: error("No active coding plan for project $projectId")
         val nextSteps = cur.steps.map { s ->
             if (s.id == stepId) s.copy(status = status, verificationOutput = verificationOutput.take(2000)) else s
         }
         val next = cur.copy(steps = nextSteps, updatedAtMs = now())
         sessions[projectId] = next
+        persist()
         return next
     }
 
@@ -52,6 +83,7 @@ class CodingSessionEngine(
      * Returns an advisory string telling the agent whether to continue, pivot strategy, or stop.
      */
     fun recordVerification(projectId: String, kind: String, exitCode: Int, output: String): VerificationFeedback {
+        ensureLoaded()
         val cur = sessions[projectId] ?: CodingSessionState(projectId = projectId, goal = "")
         val passed = exitCode == 0
         if (passed) {
@@ -64,6 +96,7 @@ class CodingSessionEngine(
                 updatedAtMs = now(),
             )
             sessions[projectId] = next
+            persist()
             return VerificationFeedback(
                 passed = true,
                 shouldAbortLoop = false,
@@ -84,6 +117,7 @@ class CodingSessionEngine(
             updatedAtMs = now(),
         )
         sessions[projectId] = next
+        persist()
 
         val abort = consecutive >= MAX_CONSECUTIVE_FAILURES || repeated >= MAX_REPEATED_SAME_ERROR
         val msg = when {
@@ -101,6 +135,7 @@ class CodingSessionEngine(
      * Prevents false success declarations when build/test verification was required but not passed.
      */
     fun checkCompletionGate(projectId: String): Pair<Boolean, String> {
+        ensureLoaded()
         val state = sessions[projectId] ?: return true to "No active plan constraints."
         val unfinished = state.steps.filter { it.status != "completed" }
         if (unfinished.isNotEmpty()) {

@@ -484,11 +484,17 @@ class AgentRunner(
                 OperationMode.AUTONOMOUS -> false
                 else -> settings.fastMode.first()
             }
-            val maxSteps = when (operationMode) {
+            val baseMaxSteps = when (operationMode) {
                 OperationMode.FAST -> 45
                 OperationMode.BALANCED, OperationMode.CUSTOM -> 150
                 OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT -> 220
                 OperationMode.AUTONOMOUS -> 260
+            }
+            val autonomyLevel = settings.autonomyLevel.first().coerceIn(1, 3)
+            val maxSteps = when (autonomyLevel) {
+                1 -> (baseMaxSteps * 0.65).toInt().coerceAtLeast(25)
+                3 -> (baseMaxSteps * 1.35).toInt().coerceAtMost(350)
+                else -> baseMaxSteps
             }
             // The instructions stay the same from message to message (prompt cache); the matching memories
             // go in a developer message just before this one.
@@ -648,7 +654,7 @@ class AgentRunner(
                             },
                             run {
                                 val specialistExecutor = com.phoneuse.agent.SpecialistAgentExecutor(
-                                    modelFactory = { profile ->
+                                    modelFactory = { profile, complexity ->
                                         val targetBackend = if (profile.providerOverride.isBlank()) {
                                             backend
                                         } else {
@@ -665,7 +671,12 @@ class AgentRunner(
                                         targetBackend.client(
                                             options.copy(
                                                 model = profile.modelOverride.ifBlank { defaultModel },
-                                                fast = options.fast && ModelProviders.supportsFast(targetBackend.mode),
+                                                fast = complexity <= 3 && options.fast && ModelProviders.supportsFast(targetBackend.mode),
+                                                effort = when {
+                                                    complexity >= 7 -> "high"
+                                                    complexity >= 4 -> if (options.effort == "low") "medium" else options.effort
+                                                    else -> "low"
+                                                },
                                                 webSearch = options.webSearch &&
                                                     profile.role == com.phoneuse.multiagent.AgentRole.RESEARCHER &&
                                                     ModelProviders.supportsWebSearch(targetBackend.mode),

@@ -256,6 +256,7 @@ private fun StatusTab() {
     var toolLimitInput by remember { mutableStateOf("128") }
     var effectiveToolLimit by remember { mutableStateOf(128) }
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
+    val autonomyLevel by AppGraph.settings.autonomyLevel.collectAsState(initial = 2)
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
 
     suspend fun refresh() {
@@ -320,6 +321,17 @@ private fun StatusTab() {
                         }
                     }
                     Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Autonomy level", "Nível de autonomia"), style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1 to ("Supervised" to "Supervisionado"), 2 to ("Balanced" to "Equilibrado"), 3 to ("Prolonged" to "Prolongado")).forEach { (level, label) ->
+                            FilterChip(
+                                selected = autonomyLevel == level,
+                                onClick = { scope.launch { AppGraph.settings.setAutonomyLevel(level) } },
+                                label = { Text(hubTr(label.first, label.second), style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    Text(hubTr("Autonomy changes the step budget and checkpoint/recovery instructions; confirmations, risk gates and safety restrictions stay active.", "A autonomia altera o limite de etapas e instruções de checkpoint/recuperação; confirmações, proteções de risco e restrições de segurança continuam ativas."), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
                     Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
@@ -671,6 +683,7 @@ private fun AgentsTab() {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(hubTr("Max concurrent agents (A54 tuned): ${cfg.maxConcurrentAgents}", "Máximo de agentes simultâneos (ajustado ao A54): ${cfg.maxConcurrentAgents}"))
+                    Text(hubTr("Complex chat tasks can use agent_orchestrate for automatic specialist selection, collective memory, independent review and bounded autocorrection. agent_team_benchmark compares one agent versus a team with real cost after confirmation.", "Tarefas complexas no chat podem usar agent_orchestrate para seleção automática de especialistas, memória coletiva, revisão independente e autocorreção limitada. agent_team_benchmark compara um agente com uma equipe usando custo real após confirmação."), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents - 1) } }) { Text("-") }
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents + 1) } }) { Text("+") }

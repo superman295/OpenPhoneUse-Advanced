@@ -465,7 +465,7 @@ class ToolExecutorTest {
                 "tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_uri",
                 "list_apps", "screenshot", "wait", "batch", "ask_user", "hand_to_user", "finish",
                 "list_dir", "search_files", "file_info", "mkdir", "move_file", "move_files", "copy_file", "rename_file",
-                "trash_files", "get_screen", "show_card", "open_route", "delegate", "update_plan", "search_tools",
+                "trash_files", "get_screen", "show_card", "open_route", "delegate", "update_plan", "vision_find", "vision_verify", "vision_digest", "search_tools",
             ),
             names.toSet(),
         )
