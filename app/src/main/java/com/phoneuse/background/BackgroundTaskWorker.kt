@@ -1,6 +1,12 @@
 package com.phoneuse.background
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -9,7 +15,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
+import com.phoneuse.R
 import com.phoneuse.app.AppGraph
+import com.phoneuse.i18n.tr
 
 /**
  * WorkManager recovery worker that restarts [AutonomousTaskService] once network
@@ -22,7 +30,9 @@ class BackgroundTaskWorker(
 
     override suspend fun doWork(): Result {
         val store = AppGraph.backgroundTasks
-        store.recoverInterruptedTasks()
+        // A RUNNING task is only crash/interruption recovery when the service is not alive in this process.
+        // Otherwise a timer firing during execution would requeue the very task being executed.
+        if (!AutonomousTaskService.isActive) store.recoverInterruptedTasks()
         val hasPending = store.load().any {
             it.status in setOf(
                 BackgroundTaskStatus.QUEUED,
@@ -30,10 +40,37 @@ class BackgroundTaskWorker(
                 BackgroundTaskStatus.WAITING_SCREEN_UNLOCK,
             )
         }
-        if (hasPending) {
-            runCatching { AutonomousTaskService.start(applicationContext) }
+        if (!hasPending || AutonomousTaskService.isActive) return Result.success()
+
+        // put the worker itself in foreground before asking Android to start the service. This is the
+        // supported pattern for recovery work and avoids silently swallowing background-start restrictions.
+        return try {
+            promoteToForeground()
+            AutonomousTaskService.start(applicationContext)
+            Result.success()
+        } catch (e: Exception) {
+            Result.retry()
         }
-        return Result.success()
+    }
+
+    private suspend fun promoteToForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = applicationContext.getSystemService(NotificationManager::class.java)
+            mgr.createNotificationChannel(
+                NotificationChannel(
+                    AutonomousTaskService.CHANNEL_ID,
+                    tr("Autonomous Background Tasks", "자율 백그라운드 작업", "Tarefas autônomas em segundo plano"),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+        val notification = NotificationCompat.Builder(applicationContext, AutonomousTaskService.CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(tr("Autonomous Background Tasks", "자율 백그라운드 작업", "Tarefas autônomas em segundo plano"))
+            .setContentText(tr("Recovering task queue...", "작업 큐 복구 중...", "Recuperando fila de tarefas..."))
+            .setOngoing(true)
+            .build()
+        setForeground(ForegroundInfo(AutonomousTaskService.NOTIFICATION_ID + 100, notification))
     }
 
     companion object {
@@ -43,6 +80,7 @@ class BackgroundTaskWorker(
 
         fun scheduleRecovery(context: Context) {
             val req = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -57,6 +95,7 @@ class BackgroundTaskWorker(
         /** Boot/update recovery may run without network; the service itself re-queues network-dependent work. */
         fun scheduleBootRecovery(context: Context) {
             val req = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build()
             WorkManager.getInstance(context)

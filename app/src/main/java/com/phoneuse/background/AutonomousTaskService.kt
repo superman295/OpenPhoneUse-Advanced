@@ -42,6 +42,7 @@ class AutonomousTaskService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isActive = true
         ensureChannel()
     }
 
@@ -237,6 +238,7 @@ class AutonomousTaskService : Service() {
     }
 
     override fun onDestroy() {
+        isActive = false
         workerJob?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -248,6 +250,10 @@ class AutonomousTaskService : Service() {
         const val ACTION_START = "com.phoneuse.advanced.ACTION_START_BG"
         const val ACTION_STOP = "com.phoneuse.advanced.ACTION_STOP_BG"
         const val ACTION_PAUSE_ALL = "com.phoneuse.advanced.ACTION_PAUSE_ALL_BG"
+
+        /** Process-local liveness marker so recovery workers do not requeue a task that this service is actively running. */
+        @Volatile var isActive: Boolean = false
+            private set
 
         fun start(context: Context) {
             val intent = Intent(context, AutonomousTaskService::class.java).setAction(ACTION_START)
