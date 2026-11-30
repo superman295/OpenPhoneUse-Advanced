@@ -63,6 +63,7 @@ private enum class HubTab(val en: String, val pt: String) {
     STATUS("Status", "Status"),
     SETUP("Setup", "Configuração"),
     PROJECTS("Projects", "Projetos"),
+    IDE("IDE", "IDE"),
     TERMUX("Termux", "Termux"),
     REMOTE("Remote SSH", "SSH remoto"),
     BACKGROUND("Background", "Segundo plano"),
@@ -134,6 +135,7 @@ fun AdvancedHubScreen(
                 HubTab.STATUS -> StatusTab()
                 HubTab.SETUP -> SetupTab(onOpenConnectors)
                 HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
+                HubTab.IDE -> IdeTab()
                 HubTab.TERMUX -> TermuxTab()
                 HubTab.REMOTE -> RemoteSshTab()
                 HubTab.BACKGROUND -> BackgroundTab()
@@ -1050,6 +1052,82 @@ private fun SetupTab(onOpenConnectors: () -> Unit) {
                         if (step.id == "mcp") OutlinedButton(onClick = onOpenConnectors) { Text("MCP") }
                         if (step.id == "api" && !apiRunning) OutlinedButton(onClick = { scope.launch { com.phoneuse.webapi.LocalApiServerManager.start(); refresh() } }) { Text(hubTr("Start API", "Iniciar API")) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdeTab() {
+    val scope = rememberCoroutineScope()
+    var dir by remember { mutableStateOf(AppGraph.advancedFiles.resolve(".")) }
+    var entries by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+    var currentFile by remember { mutableStateOf<java.io.File?>(null) }
+    var editorPath by remember { mutableStateOf("") }
+    var editorText by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf("") }
+    var dirty by remember { mutableStateOf(false) }
+
+    fun reload() {
+        entries = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))?.take(200).orEmpty()
+    }
+    LaunchedEffect(dir) { reload() }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(hubTr("Integrated development environment", "Ambiente de desenvolvimento integrado"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Authorized-storage file browser and editor with backups and JSON/XML syntax validation. Use the Projects/Termux tabs for full builds and terminal execution.", "Navegador/editor de arquivos no armazenamento autorizado com backups e validação JSON/XML. Use as abas Projetos/Termux para compilações completas e terminal."), style = MaterialTheme.typography.bodySmall)
+                    Text(dir.absolutePath, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = dir.parentFile != null, onClick = { dir.parentFile?.let { dir = it } }) { Text(".." ) }
+                        OutlinedButton(onClick = { reload() }) { Text(hubTr("Refresh", "Atualizar")) }
+                    }
+                }
+            }
+        }
+        items(entries.take(80), key = { it.absolutePath }) { file ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = {
+                    if (file.isDirectory) dir = file else scope.launch {
+                        runCatching {
+                            editorPath = file.absolutePath
+                            editorText = file.readText(Charsets.UTF_8)
+                            currentFile = file
+                            dirty = false
+                            output = hubTr("Opened ${file.name}", "Aberto ${file.name}")
+                        }.onFailure { output = "ERROR: ${it.message}" }
+                    }
+                }) { Text((if (file.isDirectory) "📁 " else "📄 ") + file.name) }
+                if (file.isFile) Text("${file.length()} B", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Editor", "Editor"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = editorPath, onValueChange = { editorPath = it }, label = { Text(hubTr("File path", "Caminho do arquivo")) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editorText, onValueChange = { editorText = it; dirty = true }, modifier = Modifier.fillMaxWidth(), minLines = 10, label = { Text(hubTr("Source code", "Código-fonte")) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = editorPath.isNotBlank(), onClick = {
+                            scope.launch {
+                                output = runCatching { AppGraph.advancedFiles.writeFile(editorPath, editorText, createBackup = true) }.getOrElse { "ERROR: ${it.message}" }
+                                dirty = false
+                            }
+                        }) { Text(hubTr(if (dirty) "Save*" else "Save", if (dirty) "Salvar*" else "Salvar")) }
+                        OutlinedButton(enabled = editorPath.isNotBlank(), onClick = {
+                            scope.launch { output = runCatching { AppGraph.advancedFiles.validateSyntax(editorPath) }.getOrElse { "ERROR: ${it.message}" } }
+                        }) { Text(hubTr("Validate syntax", "Validar sintaxe")) }
+                        OutlinedButton(enabled = editorPath.isNotBlank(), onClick = {
+                            scope.launch {
+                                output = runCatching { AppGraph.advancedFiles.readFile(editorPath, maxLines = 5000, maxChars = 300_000) }.getOrElse { "ERROR: ${it.message}" }
+                                if (!output.startsWith("ERROR")) editorText = output
+                            }
+                        }) { Text(hubTr("Reload", "Recarregar")) }
+                    }
+                    if (output.isNotBlank()) Text(output.take(4000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
             }
         }

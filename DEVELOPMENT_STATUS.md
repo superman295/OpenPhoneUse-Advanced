@@ -96,3 +96,8 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Assinaturas HTTPS/loopback implementadas com segredo HMAC-SHA256, ferramentas `webhook_list/add/delete`, eventos `task.enqueued`, `task.completed` e `task.failed`.
 - Entrega é real, assinada e com três tentativas em memória; não é durável se Android encerrar o processo, limitação documentada.
 - Teste novo aprovado: `OutboundWebhooksTest`.
+
+## Continuação 2.0 — IDE integrado inicial
+
+- Nova aba IDE com navegador de arquivos autorizados, editor de código, salvamento com backup, recarregamento e validação JSON/XML real.
+- Builds/terminal continuam nas ferramentas Termux/projetos já existentes; não há ainda LSP/autocomplete/depurador.
