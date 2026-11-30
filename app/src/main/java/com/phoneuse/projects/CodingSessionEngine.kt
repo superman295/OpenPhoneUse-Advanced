@@ -112,6 +112,56 @@ class CodingSessionEngine(
         return true to "All ${state.steps.size} step(s) completed and verification gate satisfied."
     }
 
+    /** Scaffolds a real native C++ mod project. The ABI/API glue is explicit user responsibility because LeviLauncher/native-mod interfaces are not officially stable. */
+    fun scaffoldNativeMod(targetDir: String, modName: String, description: String): String {
+        val root = fileTools.resolve(targetDir)
+        val safe = modName.ifBlank { "NativeMod" }.replace(Regex("[^A-Za-z0-9_]"), "_")
+        val native = File(root, "native")
+        File(native, "src").mkdirs()
+        val escDesc = description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
+        File(native, "CMakeLists.txt").writeText(
+            "cmake_minimum_required(VERSION 3.22)\n" +
+                "project($safe LANGUAGES CXX)\n" +
+                "add_library($safe SHARED src/main.cpp)\n" +
+                "target_compile_features($safe PRIVATE cxx_std_17)\n" +
+                "set_target_properties($safe PROPERTIES OUTPUT_NAME \"$safe\")\n",
+        )
+        File(native, "src/main.cpp").writeText(
+            "#include <cstdint>\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "const char* opua_native_mod_name() { return \"$safe\"; }\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "const char* opua_native_mod_description() { return \"$escDesc\"; }\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "int32_t opua_native_mod_entry() { return 0; }\n",
+        )
+        File(root, "native_mod.json").writeText(
+            "{\n" +
+                "  \"format_version\": 1,\n" +
+                "  \"name\": \"$safe\",\n" +
+                "  \"description\": \"$escDesc\",\n" +
+                "  \"version\": [1, 0, 0],\n" +
+                "  \"native_library\": \"native/arm64-v8a/lib$safe.so\",\n" +
+                "  \"entry_symbol\": \"opua_native_mod_entry\",\n" +
+                "  \"warning\": \"Generic native scaffold. Compatibility is not falsely guaranteed; confirm the exact LeviLauncher/native loader ABI before relying on runtime injection.\"\n" +
+                "}\n",
+        )
+        File(root, "README_NATIVE.txt").writeText("Build with Termux: pkg install cmake clang ninja; cmake -S native -B build -G Ninja; cmake --build build. Copy the resulting .so into native/arm64-v8a before packaging.\n")
+        return "Native mod scaffold created at ${root.absolutePath}. Build with minecraft_native_build_command, copy .so to native/arm64-v8a, then package. LeviLauncher ABI is not falsely guaranteed."
+    }
+
+    fun nativeBuildCommand(projectDir: String): String {
+        val q = fileTools.resolve(projectDir).absolutePath.replace("'", "'\\''")
+        return "cd '$q' && cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && mkdir -p native/arm64-v8a && find build -name 'lib*.so' -type f -exec cp {} native/arm64-v8a/ \\; && ls -l native/arm64-v8a"
+    }
+
+    fun packageNativeMcaddon(projectDir: String, outputPath: String): String {
+        val root = fileTools.resolve(projectDir)
+        val soDir = File(root, "native/arm64-v8a")
+        require(soDir.listFiles()?.any { it.extension == "so" } == true) { "no compiled .so found in native/arm64-v8a; run the build first" }
+        return packageBedrockMcaddon(projectDir, outputPath)
+    }
+
     /**
      * Scaffolds a Minecraft Bedrock Behavior + Resource Pack add-on with valid UUID v4 manifests
      * and Script API entrypoint, or packages an existing add-on directory into a `.mcaddon` archive.

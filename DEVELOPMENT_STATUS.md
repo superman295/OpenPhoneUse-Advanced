@@ -101,3 +101,10 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 
 - Nova aba IDE com navegador de arquivos autorizados, editor de código, salvamento com backup, recarregamento e validação JSON/XML real.
 - Builds/terminal continuam nas ferramentas Termux/projetos já existentes; não há ainda LSP/autocomplete/depurador.
+
+## Continuação 2.0 — Minecraft Native Mod Builder inicial
+
+- Ferramentas `minecraft_native_scaffold`, `minecraft_native_build_command`, `minecraft_native_package` e `levilauncher_detect` implementadas.
+- Scaffold gera C++/CMake real, build exige CMake/Ninja no Termux e empacotamento exige `.so` compilado em `native/arm64-v8a`.
+- LeviLauncher é apenas detectado via package manager; nenhuma ABI/injeção não documentada é simulada ou prometida.
+- Teste novo aprovado: `NativeModScaffoldTest`.

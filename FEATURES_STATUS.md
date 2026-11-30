@@ -44,7 +44,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Sistema de plugins/extensões | **Parcial**; plugins JSON declarativos instaláveis, ativáveis/removíveis e auditados estão implementados com ferramentas dinâmicas executadas via Termux, escaping de entrada e confirmações. Não há assinatura de plugins, sandbox forte, permissões granulares por plugin nem API Kotlin/Java de extensão |
 | IA local/offline | **Parcial/funcional inicial**; ferramentas reais detectam, instalam quando o repositório Termux oferece suporte, iniciam Ollama/llama.cpp em loopback, baixam modelo Ollama sob confirmação, testam `/models` e configuram o provider COMPATIBLE. Não há modelo embutido no APK, gerenciador gráfico completo ou garantia de tool calling em modelos locais |
 | Memória semântica/episódica/procedural de longo prazo | **Parcial/funcional inicial**; memórias escopadas persistem embeddings hashing locais de 256 dimensões e incluem escopos EPISODIC/PROCEDURAL além dos anteriores. Não são embeddings neurais/transformer nem indexação vetorial persistente de arquivos de código |
-| Módulo Minecraft Developer completo | **Parcial** apenas scaffold/empacotamento Bedrock simples |
+| Módulo Minecraft Developer completo | **Parcial**; Bedrock scaffold/empacotamento existente foi ampliado com scaffold real C++/CMake para mods nativos, comando real de build Termux, exigência de `.so` compilado antes do pacote e detecção honesta de LeviLauncher. A ABI/injeção do LeviLauncher não é garantida sem documentação/validação real e ainda não há integração visual completa de instalação/launch |
 | Voz/multimodal avançado | **Parcial** somente capacidades herdadas; escopo 2.0 não implementado |
 | Geração profissional de documentos | **Parcial**; geração real de Markdown, HTML, DOCX mínimo e PDF textual simples integrada ao agente. Ainda não há templates avançados, editor visual, imagens embutidas ou layout profissional completo |
 | API autenticada, webhooks e painel web | **Parcial**; API HTTP local autenticada em loopback implementada com painel HTML, `/api/status`, `/api/tasks` e webhook autenticado `POST /api/webhooks/agent` que enfileira tarefas HEADLESS reais. Não há TLS, exposição remota embutida nem painel visual completo de agentes/logs. Webhooks de saída assinados existem para eventos de tarefas com até 3 tentativas em memória, mas a fila de entrega não é durável após morte do processo |
@@ -64,7 +64,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 ## Validação desta branch
 
-- `DocumentGeneratorTest`, `AdvancedAndroidSupportTest`, `PluginStoreTest`, `LocalSemanticEmbedderTest` e `LocalApiServerTest`: aprovados nos incrementos documentos/diagnóstico/plugins/memória semântica local.
+- `DocumentGeneratorTest`, `AdvancedAndroidSupportTest`, `PluginStoreTest`, `LocalSemanticEmbedderTest`, `LocalApiServerTest` e `NativeModScaffoldTest`: aprovados nos incrementos documentos/diagnóstico/plugins/memória semântica local.
 - `RemoteServerStoreTest` e `RemoteSshSupportTest`: aprovados; cobrem persistência de perfis sem chaves/senhas, validação contra injeção em host/usuário, quoting shell, construção SSH BatchMode/StrictHostKeyChecking e protocolo do worker.
 - `:app:testDebugUnitTest`: aprovado após os incrementos multiagente/i18n/status; será reexecutado integralmente antes do próximo PR/APK.
 - `:app:lintDebug`: aprovado após os incrementos multiagente/i18n/status.

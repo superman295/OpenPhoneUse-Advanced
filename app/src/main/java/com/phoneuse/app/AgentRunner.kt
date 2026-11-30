@@ -561,7 +561,7 @@ class AgentRunner(
                         com.phoneuse.agent.ToolRegistry.modules(deps) + listOf(
                             com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
+                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
                             com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
                             com.phoneuse.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
@@ -605,7 +605,7 @@ class AgentRunner(
                                         listOf(
                                             com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                                             com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
+                                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
                                             com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
                                             com.phoneuse.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
