@@ -75,7 +75,7 @@ class ConnectorsTest {
     private fun mcp(oauth: McpOAuthState? = null) = McpServer("id1", "srv", server.url("/mcp").toString(), oauth = oauth)
 
     @Test fun riskyMcpToolsAskAndADeclineSendsNoCall() = runBlocking {
-        val tools = connectorsWith(mcp()).forRun()!!
+        val tools = connectorsWith(mcp()).forRun("mcp")!!
         assertTrue(tools.handles("mcp__srv__send_message"))
         val gate = FakeUserGate().apply { confirmResult = false }
 
@@ -95,6 +95,17 @@ class ConnectorsTest {
         val before = gate.confirms.size
         assertEquals("done", tools.call("mcp__srv__search", JsonObject(emptyMap()), gate).output)
         assertEquals(before, gate.confirms.size)
+    }
+
+    @Test fun mcpServersLoadOnDemandInsteadOfAtRunStart() = runBlocking {
+        val tools = connectorsWith(mcp()).forRun("Olá")!!
+        assertFalse(tools.handles("mcp__srv__search"))
+        assertFalse("tools/list before discovery", "tools/list" in methods)
+
+        val discovered = tools.discover("external MCP search")
+        assertTrue(discovered.any { it.name == "mcp__srv__search" })
+        assertTrue(tools.handles("mcp__srv__send_message"))
+        assertTrue("tools/list after discovery", "tools/list" in methods)
     }
 
     @Test fun urlsMustBeHttpsOrLocalLoopback() {
@@ -122,7 +133,7 @@ class ConnectorsTest {
 
     @Test fun removingAServerEndsItsSession() = runBlocking {
         val c = connectorsWith(mcp())
-        c.forRun()
+        c.forRun("mcp")
         c.removeServer("id1")
         assertEquals("DELETE", methods.last())
         assertTrue(c.store.servers.value.isEmpty())

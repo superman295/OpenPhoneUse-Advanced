@@ -11,6 +11,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 
 | Funcionalidade | Local na UI/código | Dependências | Ferramentas associadas | Estado real |
 |---|---|---|---|---|
+| Governança dinâmica de ferramentas | Agente principal, especialistas e aba Status | provedor/modelo configurado | seleção por tarefa, limite configurável, teto 128 para compatível OpenAI, `search_tools`, MCP sob demanda, deduplicação, retry controlado e diagnóstico registradas/selecionadas/enviadas | **Funcional na 2.0.1**; validado por testes com mais de 128 ferramentas; a descoberta depende de palavras-chave/nomes razoavelmente relacionados |
 | Automação visual original do Android | Chat/Assist; `ScreenToolSpecs`, `ToolExecutor` | Accessibility Service, tela desbloqueada | `open_app`, `tap`, `type_text`, gestos, `finish` | **Funcional**; herdada da base e coberta por testes unitários; controle visual com tela bloqueada não é prometido |
 | Chat e provedores de IA existentes | telas originais de chat/configuração; `model/`, `auth/` | chaves/contas dos provedores | chamadas de modelo e tool calling nativo | **Funcional/parcial** conforme provedor configurado; exige credenciais reais para validação completa |
 | Memória original | `chat/`, `MemoryModule` | armazenamento local | `remember`, `forget` | **Funcional** |

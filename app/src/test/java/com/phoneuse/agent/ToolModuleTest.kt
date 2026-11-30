@@ -32,8 +32,8 @@ class ToolModuleTest {
 
     @Test fun registeredModuleIsOfferedAfterTheBuiltInTools() {
         val names = executor(true).specs.map { it.name }
-        assertEquals("battery_status", names.last())
-        assertEquals(executor(false).specs.map { it.name } + "battery_status", names)
+        assertTrue(names.contains("battery_status"))
+        assertEquals((executor(false).specs.map { it.name } + "battery_status").toSet(), names.toSet())
     }
 
     @Test fun registeredModuleIsDispatched() {

@@ -2,6 +2,18 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [2.0.1] - 2026-11-29
+
+### Correção urgente de excesso de ferramentas
+- Corrigido o erro `'tools': maximum number of items is 128` em provedores compatíveis com OpenAI: as requisições não enviam mais simultaneamente todo o registro de ferramentas nativas, MCP, plugins e agentes.
+- Adicionada seleção dinâmica por tarefa, sem truncamento simples nos primeiros 128 itens: ferramentas centrais e ferramentas relevantes ao contexto são priorizadas e deduplicadas.
+- Adicionada ferramenta interna `search_tools`, permitindo descobrir e ativar ferramentas adicionais durante a execução, inclusive ferramentas MCP carregadas sob demanda.
+- Servidores MCP habilitados agora são conectados sob demanda por consulta/contexto em vez de serem todos consultados no início de cada execução; servidores desativados ou indisponíveis continuam excluídos.
+- Implementados limites configuráveis por provedor/modelo, com teto rígido de 128 para o provedor compatível com OpenAI, e reprocessamento controlado reduzindo o orçamento quando o provedor rejeita excesso de ferramentas.
+- Especialistas multiagentes passaram a ter seleção independente de ferramentas, descoberta dinâmica e retry de excesso por especialista.
+- Adicionado diagnóstico na aba Status mostrando ferramentas registradas, selecionadas e limite efetivamente usado, além de configuração acessível do limite do provedor/modelo atual.
+- Adicionados testes com mais de 128 ferramentas registradas cobrindo conversa simples, visão, programação, MCP, multiagentes, deduplicação, descoberta e respeito ao limite.
+
 ## [2.0.0] - 2026-11-29
 
 ### Advanced autonomous AI platform

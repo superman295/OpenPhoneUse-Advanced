@@ -58,6 +58,7 @@ import com.phoneuse.remote.RemoteServerStore
 import com.phoneuse.remote.RemoteSshSupport
 import com.phoneuse.termux.TermuxCommandRequest
 import com.phoneuse.termux.TermuxStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -250,6 +251,10 @@ private fun StatusTab() {
     var githubReady by remember { mutableStateOf<Boolean?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var usageSummary by remember { mutableStateOf("") }
+    var currentProvider by remember { mutableStateOf("") }
+    var currentModel by remember { mutableStateOf("") }
+    var toolLimitInput by remember { mutableStateOf("128") }
+    var effectiveToolLimit by remember { mutableStateOf(128) }
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
 
@@ -262,6 +267,16 @@ private fun StatusTab() {
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
         modelReady = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
         githubReady = runCatching { !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+        currentProvider = runCatching { AppGraph.settings.authMode.first().name }.getOrDefault("?")
+        currentModel = runCatching {
+            val mode = AppGraph.settings.authMode.first()
+            AppGraph.settings.modelFor(mode).first()
+        }.getOrDefault("")
+        effectiveToolLimit = runCatching {
+            val mode = AppGraph.settings.authMode.first()
+            val model = AppGraph.settings.modelFor(mode).first()
+            AppGraph.settings.effectiveToolLimit(mode, model)
+        }.getOrDefault(128)
         usageSummary = runCatching {
             AppGraph.usage.daily(7).joinToString("\n") { day ->
                 "${day.date}: ${day.total} requests, in=${day.inputTokens}, out=${day.outputTokens}"
@@ -305,6 +320,29 @@ private fun StatusTab() {
                         }
                     }
                     Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
+                    Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Effective cap: $effectiveToolLimit. The full registry remains available through runtime discovery instead of being sent at once.", "Limite efetivo: $effectiveToolLimit. O registro completo continua disponível por descoberta em execução, sem ser enviado de uma vez."), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = toolLimitInput,
+                            onValueChange = { toolLimitInput = it.filter(Char::isDigit).take(3) },
+                            label = { Text(hubTr("Provider/model cap", "Limite provedor/modelo")) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Button(onClick = {
+                            scope.launch {
+                                val mode = AppGraph.settings.authMode.first()
+                                val model = AppGraph.settings.modelFor(mode).first()
+                                AppGraph.settings.setToolLimit(mode, model, toolLimitInput.toIntOrNull())
+                                refresh()
+                            }
+                        }) { Text(hubTr("Save", "Salvar")) }
+                    }
+                    val toolDiag by com.phoneuse.agent.ToolExecutor.diagnostics.collectAsState()
+                    Text(hubTr("Registered/selected/sent-cap: ${toolDiag.registered}/${toolDiag.selected}/${toolDiag.cap}", "Registradas/selecionadas/limite enviado: ${toolDiag.registered}/${toolDiag.selected}/${toolDiag.cap}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(hubTr("Provider fallback", "Fallback entre provedores"), style = MaterialTheme.typography.bodyMedium)

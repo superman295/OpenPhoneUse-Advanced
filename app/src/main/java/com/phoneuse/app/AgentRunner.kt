@@ -513,7 +513,7 @@ class AgentRunner(
             val queue = SteeringQueue()
             // Tools of connected services; a connector that fails is skipped, never the whole run.
             val connectorTools = try {
-                connectors?.forRun()
+                connectors?.forRun(text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -575,6 +575,7 @@ class AgentRunner(
                     true
                 },
             )
+            val configuredToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
             val loop = AgentLoop(
                 model,
                 ToolExecutor(
@@ -619,7 +620,6 @@ class AgentRunner(
                             com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
-                            com.phoneuse.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
                             com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                             com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
@@ -713,6 +713,7 @@ class AgentRunner(
                                     },
                                     coordinator = AppGraph.multiAgent,
                                     audit = AppGraph.audit,
+                                    maxToolsPerModel = configuredToolLimit,
                                 )
                                 com.phoneuse.agent.MultiAgentAndMemoryModule(
                                     AppGraph.multiAgent,
@@ -723,6 +724,7 @@ class AgentRunner(
                             },
                         )
                     },
+                    maxOfferedTools = configuredToolLimit,
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).

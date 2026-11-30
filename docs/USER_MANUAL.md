@@ -1,7 +1,11 @@
 # Manual de Utilização — OpenPhoneUse Advanced 2.0
 
+### Limite dinâmico de ferramentas (2.0.1)
+
+Na aba **Status**, o campo **Provider/model cap** configura quantos esquemas de ferramentas podem ser enviados em uma chamada para o provedor/modelo atual. Para provedores compatíveis com OpenAI o aplicativo impõe no máximo 128. Isso não desinstala ferramentas: o registro completo continua disponível e a IA pode chamar `search_tools` durante a execução para descobrir capacidades adicionais, inclusive ferramentas MCP carregadas sob demanda. O painel mostra os contadores de ferramentas registradas, selecionadas e o limite usado.
+
 ## 1. Instalação no Samsung Galaxy A54 (Android 17, ARM64)
-1. Baixe `OpenPhoneUse-Advanced-v2.0.0-release.apk` na página de **Releases** do GitHub.
+1. Baixe `OpenPhoneUse-Advanced-v2.0.1-release.apk` na página de **Releases** do GitHub.
 2. Instale o APK no aparelho (habilite *Instalar apps desconhecidos* se solicitado).
    - O identificador é `com.phoneuse.advanced`, portanto ele **coexiste** com o OpenPhoneUse original (`com.phoneuse`) sem sobrescrever seus dados.
 3. Abra o app, configure seu provedor de IA (OpenAI, Anthropic, Google Gemini, OpenRouter ou OpenAI-compatible) em **Configurações**.
@@ -44,5 +48,5 @@ Pelo chat/agente principal, além das abas, estão disponíveis ferramentas reai
 
 Essas ferramentas respeitam confirmações, diretórios autorizados e limitações documentadas. Nenhuma credencial deve ser colada em comandos, arquivos ou prompts; use os campos seguros do app.
 
-## 5. Arquitetura suportada do APK 2.0.0
-O APK release 2.0.0 é otimizado para dispositivos **ARM64**, incluindo o Galaxy A54. Bibliotecas x86/armeabi do OCR offline não são embutidas para evitar dezenas de megabytes inutilizáveis. Para outros ABIs, será necessária uma variante de build separada.
+## 5. Arquitetura suportada do APK 2.0.1
+O APK release 2.0.1 é otimizado para dispositivos **ARM64**, incluindo o Galaxy A54. Bibliotecas x86/armeabi do OCR offline não são embutidas para evitar dezenas de megabytes inutilizáveis. Para outros ABIs, será necessária uma variante de build separada.

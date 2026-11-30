@@ -105,6 +105,32 @@ class SettingsStore internal constructor(
      */
     val helperModel: Flow<Boolean> = store.data.map { it[HELPER] ?: true }
 
+    /** Global cap for tool schemas sent in one model call; provider/model-specific overrides are stored below. */
+    val maxToolsPerModel: Flow<Int> = store.data.map { it[MAX_TOOLS_PER_MODEL] ?: 128 }
+
+    /** Effective provider/model-specific tool cap; compatible OpenAI endpoints are hard-capped at 128. */
+    suspend fun effectiveToolLimit(mode: AuthMode, model: String): Int {
+        val prefs = store.data.first()
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        val modelKey = intPreferencesKey("tool_limit_${mode.name}_$cleanModel")
+        val providerKey = intPreferencesKey("tool_limit_${mode.name}")
+        val configured = prefs[modelKey] ?: prefs[providerKey] ?: prefs[MAX_TOOLS_PER_MODEL] ?: 128
+        val bounded = configured.coerceIn(16, 512)
+        return if (mode == AuthMode.COMPATIBLE) bounded.coerceAtMost(128) else bounded
+    }
+
+    suspend fun setToolLimit(mode: AuthMode, model: String, limit: Int?) {
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        val key = intPreferencesKey("tool_limit_${mode.name}_$cleanModel")
+        store.edit { prefs ->
+            if (limit == null) prefs.remove(key) else prefs[key] = limit.coerceIn(16, 512)
+        }
+    }
+
+    suspend fun setMaxToolsPerModel(v: Int) {
+        store.edit { it[MAX_TOOLS_PER_MODEL] = v.coerceIn(16, 512) }
+    }
+
     /** Opt-in cross-provider fallback for failures before any output. Off by default for provider/data routing consent. */
     val modelFallback: Flow<Boolean> = store.data.map { it[MODEL_FALLBACK] ?: false }
 
@@ -471,6 +497,7 @@ class SettingsStore internal constructor(
         private val ROUTINE_LIGHT = booleanPreferencesKey("routine_light_model")
         private val HELPER = booleanPreferencesKey("helper_model")
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
+        private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")
         private val AUTO_REMEMBER = booleanPreferencesKey("auto_remember")
         private val CALL_NAME = stringPreferencesKey("call_name")

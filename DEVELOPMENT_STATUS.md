@@ -1,3 +1,20 @@
+
+## Atualização 2.0.1 — correção de excesso de ferramentas (2026-11-29)
+
+Implementado após erro real `'tools': maximum number of items is 128` no provedor compatível com OpenAI:
+
+- auditoria confirmou que `AgentLoop` enviava estaticamente `executor.specs`, podendo incluir ferramentas nativas, MCP, plugins e módulos avançados simultaneamente;
+- `ToolSelection` agora deduplica, pontua por tarefa, preserva ferramentas centrais e seleciona um subconjunto dinâmico sem corte simples nos primeiros 128 registros;
+- `search_tools` descobre/ativa capacidades sob demanda; MCP é carregado sob demanda por servidores habilitados, com descoberta posterior integrada ao executor;
+- limites são configuráveis por provedor/modelo na aba Status, com teto rígido de 128 para `COMPATIBLE`;
+- especialistas multiagentes possuem seleção independente e retry controlado em erro de excesso;
+- diagnósticos expõem registradas/selecionadas/limite sem incluir prompts ou segredos;
+- testes dedicados usam mais de 128 ferramentas registradas e cobrem conversa simples, visão, programação, MCP, multiagentes, deduplicação e descoberta.
+
+Decisão técnica: a IA não recebe todos os esquemas simultaneamente; o registro completo permanece disponível via descoberta dinâmica. Isso preserva funcionalidades sem violar limites de provedores. Limitação real: a seleção lexical depende de palavras-chave/nomes relacionados; `search_tools` é o caminho de recuperação quando a seleção inicial não incluir uma capacidade.
+
+Validação local 2.0.1: 1.656 testes, 0 falhas, 0 erros, 1 skipped; lintDebug e assembleRelease assinado aprovados. SHA-256 do APK: `4475045410532c88a222ef4676db84cb4b44dfde688ecf8ee4707fcb5a34a3d7`.
+
 # DEVELOPMENT_STATUS.md — OpenPhoneUse Advanced 1.0
 
 ## Resumo do Projeto

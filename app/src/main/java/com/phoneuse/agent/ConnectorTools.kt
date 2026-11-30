@@ -17,6 +17,9 @@ interface ConnectorTools {
     fun handles(name: String): Boolean
 
     suspend fun call(name: String, args: JsonObject, gate: UserGate): ToolResult
+
+    /** Load additional relevant connector tools during the run; default connectors are eagerly loaded and have none. */
+    suspend fun discover(query: String): List<ToolSpec> = emptyList()
 }
 
 /**
@@ -29,6 +32,8 @@ internal class ConnectorModule(private val connectors: ConnectorTools?, private 
     override val specs: List<ToolSpec> get() = connectors?.specs.orEmpty()
 
     override fun handles(name: String): Boolean = connectors?.handles(name) == true
+
+    override suspend fun discover(query: String): List<ToolSpec> = connectors?.discover(query).orEmpty()
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
         val c = connectors ?: return ToolResult("ERROR: unknown tool $name", null, null, null)

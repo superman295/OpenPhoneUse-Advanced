@@ -25,3 +25,10 @@ Os itens abaixo **não podem ser executados em VM headless sem dispositivo Andro
 
 ## 4. Validação adicional da versão 2.0
 Foram adicionados e executados testes unitários para automação avançada, webhooks persistentes, agentes dinâmicos, fallback/benchmark de modelos, navegador JavaScript, índice de código, scanner de segurança, OCR, plugins, documentos, SSH e Minecraft Native. Resultado final: `testDebugUnitTest` aprovado (1.647 testes), `lintDebug` aprovado e `assembleRelease` assinado aprovado. SHA-256 do APK final: `b7a166fafc9059771368fb46d4b74dfdb510667985597474c6112a25b69b2b38`.
+
+
+## 5. Validação da correção 2.0.1
+
+Resultado local final: **1.656 testes executados, 0 falhas, 0 erros, 1 skipped**; `lintDebug` aprovado e `assembleRelease` assinado aprovado. Foram adicionados testes de seleção dinâmica com mais de 128 ferramentas registradas, cobrindo conversa simples, visão, programação, MCP, multiagentes, deduplicação, descoberta dinâmica e redução controlada do limite. Também foi adicionado teste de carregamento MCP sob demanda: um "Olá" não consulta nem expõe ferramentas MCP; `discover` carrega o servidor habilitado posteriormente.
+
+APK release 2.0.1 ARM64: `OpenPhoneUse-Advanced-v2.0.1-release.apk`; SHA-256 `4475045410532c88a222ef4676db84cb4b44dfde688ecf8ee4707fcb5a34a3d7`; certificado V2 SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`, o mesmo da versão 2.0.0, preservando compatibilidade de atualização.

@@ -143,7 +143,8 @@ class AgentLoop(
      * The tools offered to the main model: delegate whenever there is a helper. It stays listed after the helper
      * fails (it then answers with an error), so the tool list, and with it the prompt cache, never changes mid-run.
      */
-    private val tools = executor.specs.filter { it.name != "delegate" || helper != null }
+    private fun tools(): List<com.phoneuse.model.ToolSpec> =
+        executor.modelSpecs.filter { it.name != "delegate" || helper != null }
 
     /**
      * Runs one user [message] on top of the earlier conversation [history]. With [observeFirst] the current
@@ -171,6 +172,7 @@ class AgentLoop(
             // The user's own words, which a send's user_authorized is checked against once the run read other text.
             // A message with attachments may carry file text the user did not write, so it does not count.
             if (!attached) executor.userSaid(message)
+            executor.selectForTask(message + if (images.isNotEmpty()) " image vision photo screenshot" else "")
             loop(history, message, observeFirst, images, note)
             return@flow
         } catch (e: CancellationException) {
@@ -619,12 +621,14 @@ class AgentLoop(
         onSearch: (WebSearchCall) -> Unit,
         onRetry: () -> Unit,
     ): ModelTurn = try {
-        ModelRetry.call(onRetry, random) { model.next(instructions, input, tools, onTextDelta, onSearch) }
+        ModelRetry.call(onRetry, random) { model.next(instructions, input, tools(), onTextDelta, onSearch) }
     } catch (e: ModelException) {
         val status = e.status
         when {
             status == 401 || status == 403 -> throw Fail(e.message ?: tr("Authentication failed", "인증에 실패했어요"))
             ModelRetry.contextOverflow(e) -> throw Overflow(e)
+            ToolSelection.toolLimitError(e.message) && executor.reduceModelToolLimit() ->
+                callModel(input, onTextDelta, onSearch, onRetry)
             else -> throw Fail(ModelRetry.message(e), e.code)
         }
     }

@@ -22,6 +22,7 @@ import com.phoneuse.screen.TreeCompressor
 import com.phoneuse.screen.UiNode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -95,6 +96,8 @@ class ToolExecutor(
     private val inlineRisk: Boolean = false,
     /** Builds the run's tool modules; tests may add one (see [ToolRegistry] for adding a module for real). */
     registry: (ToolDeps) -> List<ToolModule> = ToolRegistry::modules,
+    /** Provider/model-specific cap for schemas sent in one model call; full registry remains dynamically discoverable. */
+    maxOfferedTools: Int = 128,
 ) {
     /**
      * The gate for every confirmation the setting may skip; send_sms keeps [gate] (it always asks). Decided at each
@@ -234,8 +237,62 @@ class ToolExecutor(
     /** Tools whose output is the user's own words or data (see [ToolModule.userText]). */
     private val userText: Set<String> = modules.flatMapTo(HashSet()) { it.userText }
 
-    /** Every module's offered tools, in registry order (the model prompt; see ToolSpecsPinTest). */
-    val specs: List<ToolSpec> = modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } }
+    private val baseSpecs: List<ToolSpec> = ToolSelection.dedupe(
+        modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } } + ToolSelection.searchSpec,
+    )
+    private val runtimeSpecs = ArrayList<ToolSpec>()
+
+    /** Every module's offered tools, deduplicated; this is the full registry, not what is necessarily sent to one model call. */
+    val specs: List<ToolSpec> get() = ToolSelection.dedupe(baseSpecs + runtimeSpecs)
+
+    /** Names activated during this run by initial task matching or search_tools. */
+    private val activatedToolNames = LinkedHashSet<String>()
+    @Volatile private var dynamicToolLimit = maxOfferedTools.coerceIn(16, 512)
+    @Volatile private var taskQuery = ""
+
+    val registeredToolCount: Int get() = specs.size
+    val activeToolCount: Int get() = modelSpecs.size
+
+    /** Tools actually sent to the model now; search_tools can expand this set in later turns. */
+    val modelSpecs: List<ToolSpec> get() {
+        val selected = ToolSelection.select(specs, taskQuery, activatedToolNames, dynamicToolLimit)
+        ToolExecutor.diagnostics.value = ToolExecutor.ToolDiagnostics(specs.size, selected.size, dynamicToolLimit)
+        return selected
+    }
+
+    fun selectForTask(query: String, limit: Int = dynamicToolLimit) {
+        taskQuery = query.take(2_000)
+        dynamicToolLimit = limit.coerceIn(16, 512)
+    }
+
+    /** Halve the offered-tool cap after a provider tool-count error; returns false when already minimal. */
+    fun reduceModelToolLimit(): Boolean {
+        if (dynamicToolLimit <= 32) return false
+        dynamicToolLimit = (dynamicToolLimit / 2).coerceAtLeast(32)
+        return true
+    }
+
+    private suspend fun discoverTools(args: JsonObject): ToolResult {
+        val query = args.requireStr("query")
+        val beforeSelection = modelSpecs.size
+        val loaded = try {
+            connectors?.discover(query).orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val known = specs.mapTo(HashSet()) { it.name }
+        val fresh = loaded.filter { it.name !in known }
+        runtimeSpecs += fresh
+        val hits = ToolSelection.matches(specs, query, 32)
+        hits.take(20).forEach { activatedToolNames.add(it.first.name) }
+        val names = hits.take(20).joinToString { it.first.name }
+        return ToolResult(
+            "tool diagnostics: registered=${specs.size} selected_before=$beforeSelection cap=$dynamicToolLimit; loaded_on_demand=${fresh.size}; activated=${hits.take(20).size}: $names. Use one of these exact names in the next step; ask again with different keywords if the capability is absent.",
+            null, null, null,
+        )
+    }
 
     /** [DeviceController.interruptions] when the screen was last read; a newer count makes indices stale. */
     private var seenInterruptions: Int? = null
@@ -302,6 +359,7 @@ class ToolExecutor(
                 // earlier run) would hit whatever is there now: show the screen instead.
                 return screenResult("STOPPED: $UNSEEN Nothing was done.", refresh())
             }
+            if (call.name == ToolSelection.SEARCH_TOOL) return discoverTools(args)
             val screen = current ?: if (call.name in SCREEN_TOOLS) refresh() else null
             // An app that hides its screen from capture is never operated (see PROTECTED); leaving it is still allowed.
             if (screen != null && call.name in SCREEN_TOOLS &&
@@ -1156,7 +1214,12 @@ class ToolExecutor(
         return element as? JsonObject ?: throw ArgException("arguments must be a JSON object")
     }
 
+    data class ToolDiagnostics(val registered: Int, val selected: Int, val cap: Int)
+
     companion object {
+        /** Last model-call tool telemetry, exposed read-only in diagnostics; contains counts only, no prompts. */
+        val diagnostics = MutableStateFlow(ToolDiagnostics(0, 0, 128))
+
         private val AUDITED_FILE_TOOLS = setOf(
             "read_file", "read_files", "write_file", "edit_file", "multi_edit", "grep_content", "find_symbols",
             "diff_files", "apply_patch", "zip_files", "unzip_file", "analyze_project", "backup_files",
