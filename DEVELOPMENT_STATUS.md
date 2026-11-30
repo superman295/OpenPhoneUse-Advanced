@@ -164,3 +164,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - `levilauncher_detect` agora também inspeciona entradas nativas `.so` visíveis no APK instalado quando acessível, mantendo explicitamente que presença de bibliotecas não prova compatibilidade ABI.
 - Erros reais de lint dos previews de widgets foram corrigidos (`app:tint`); `lintDebug` passou.
 
+## Continuação 2.0 — IDE multi-abas e benchmark de modelos
+
+- IDE ganhou multi-abas básicas reais com conteúdo independente, troca/fechamento e persistência em memória de edição na sessão.
+- `model_benchmark` implementado: após confirmação explícita, envia um único prompt pequeno para até 4 provedores configurados e reporta conectividade, latência e tokens; documentado que não mede inteligência nem altera modelo automaticamente.
+- `ModelBenchmarkerTest` passou e compilação Kotlin passou.
+

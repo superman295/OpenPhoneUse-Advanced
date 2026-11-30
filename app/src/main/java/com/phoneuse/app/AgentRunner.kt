@@ -627,6 +627,22 @@ class AgentRunner(
                                             com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
+                                            com.phoneuse.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
+                                                com.phoneuse.app.AuthMode.entries.mapNotNull { mode ->
+                                                    runCatching {
+                                                        settings.backendFor(mode, planAuth)?.client(
+                                                            com.phoneuse.model.ModelOptions(
+                                                                model = settings.modelFor(mode).first(),
+                                                                fast = false,
+                                                                effort = "low",
+                                                                webSearch = false,
+                                                                promptCacheKey = null,
+                                                            ),
+                                                            http,
+                                                        )?.let { mode.name + "/" + settings.modelFor(mode).first() to it }
+                                                    }.getOrNull()
+                                                }
+                                            },
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
@@ -675,6 +691,22 @@ class AgentRunner(
                                             com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
+                                            com.phoneuse.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
+                                                com.phoneuse.app.AuthMode.entries.mapNotNull { mode ->
+                                                    runCatching {
+                                                        settings.backendFor(mode, planAuth)?.client(
+                                                            com.phoneuse.model.ModelOptions(
+                                                                model = settings.modelFor(mode).first(),
+                                                                fast = false,
+                                                                effort = "low",
+                                                                webSearch = false,
+                                                                promptCacheKey = null,
+                                                            ),
+                                                            http,
+                                                        )?.let { mode.name + "/" + settings.modelFor(mode).first() to it }
+                                                    }.getOrNull()
+                                                }
+                                            },
                                             com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
                                             com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
                                         )

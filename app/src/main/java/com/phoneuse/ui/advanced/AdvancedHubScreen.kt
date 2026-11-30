@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -118,7 +119,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.CREATE, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
     HubFeature(HubSection.CREATE, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
     HubFeature(HubSection.CREATE, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
-    HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project"),
+    HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project multi tabs syntax highlighting find"),
     HubFeature(HubSection.CREATE, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),
     HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
     HubFeature(HubSection.AUTOMATE, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
@@ -1265,6 +1266,8 @@ private fun IdeTab() {
     var currentFile by remember { mutableStateOf<java.io.File?>(null) }
     var editorPath by remember { mutableStateOf("") }
     var editorText by remember { mutableStateOf("") }
+    var openTabPaths by remember { mutableStateOf(listOf<String>()) }
+    val tabContents = remember { mutableStateMapOf<String, String>() }
     var output by remember { mutableStateOf("") }
     var dirty by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
@@ -1293,8 +1296,10 @@ private fun IdeTab() {
                 TextButton(onClick = {
                     if (file.isDirectory) dir = file else scope.launch {
                         runCatching {
+                            if (editorPath.isNotBlank()) tabContents[editorPath] = editorText
                             editorPath = file.absolutePath
-                            editorText = file.readText(Charsets.UTF_8)
+                            if (editorPath !in openTabPaths) openTabPaths = (openTabPaths + editorPath).takeLast(8)
+                            editorText = tabContents[editorPath] ?: file.readText(Charsets.UTF_8).also { tabContents[editorPath] = it }
                             currentFile = file
                             dirty = false
                             output = hubTr("Opened ${file.name}", "Aberto ${file.name}")
@@ -1309,9 +1314,26 @@ private fun IdeTab() {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Editor", "Editor"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = editorPath, onValueChange = { editorPath = it }, label = { Text(hubTr("File path", "Caminho do arquivo")) }, modifier = Modifier.fillMaxWidth())
+                    if (openTabPaths.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            openTabPaths.takeLast(6).forEach { path ->
+                                val name = path.substringAfterLast('/')
+                                FilterChip(
+                                    selected = path == editorPath,
+                                    onClick = {
+                                        if (editorPath.isNotBlank()) tabContents[editorPath] = editorText
+                                        editorPath = path
+                                        editorText = tabContents[path] ?: runCatching { File(path).readText(Charsets.UTF_8) }.getOrDefault("")
+                                        dirty = false
+                                    },
+                                    label = { Text(name.take(18), style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = editorText,
-                        onValueChange = { editorText = it; dirty = true },
+                        onValueChange = { editorText = it; dirty = true; if (editorPath.isNotBlank()) tabContents[editorPath] = it },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 10,
                         label = { Text(hubTr("Source code", "Código-fonte")) },
@@ -1334,6 +1356,8 @@ private fun IdeTab() {
                         Button(enabled = editorPath.isNotBlank(), onClick = {
                             scope.launch {
                                 output = runCatching { AppGraph.advancedFiles.writeFile(editorPath, editorText, createBackup = true) }.getOrElse { "ERROR: ${it.message}" }
+                                tabContents[editorPath] = editorText
+                                if (editorPath !in openTabPaths) openTabPaths = (openTabPaths + editorPath).takeLast(8)
                                 dirty = false
                             }
                         }) { Text(hubTr(if (dirty) "Save*" else "Save", if (dirty) "Salvar*" else "Salvar")) }
@@ -1345,11 +1369,20 @@ private fun IdeTab() {
                                 output = runCatching {
                                     val file = AppGraph.advancedFiles.resolve(editorPath)
                                     editorText = file.readText(Charsets.UTF_8)
+                                    tabContents[editorPath] = editorText
                                     dirty = false
                                     hubTr("Reloaded ${file.name} without editor headers.", "Recarregado ${file.name} sem cabeçalhos do editor.")
                                 }.getOrElse { "ERROR: ${it.message}" }
                             }
                         }) { Text(hubTr("Reload", "Recarregar")) }
+                        TextButton(enabled = editorPath.isNotBlank() && editorPath in openTabPaths, onClick = {
+                            val closing = editorPath
+                            openTabPaths = openTabPaths - closing
+                            tabContents.remove(closing)
+                            editorPath = openTabPaths.lastOrNull().orEmpty()
+                            editorText = editorPath.takeIf { it.isNotBlank() }?.let { tab -> tabContents[tab] ?: runCatching { File(tab).readText(Charsets.UTF_8) }.getOrDefault("") } ?: ""
+                            dirty = false
+                        }) { Text(hubTr("Close tab", "Fechar aba")) }
                     }
                     if (output.isNotBlank()) Text(output.take(4000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
