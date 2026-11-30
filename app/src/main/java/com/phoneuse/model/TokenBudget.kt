@@ -290,6 +290,14 @@ object TokenBudgetManager {
             onTextDelta: (String) -> Unit,
             onSearch: (WebSearchCall) -> Unit,
         ): ModelTurn {
+            if (limits.totalTokensPerMinute in 1..RESERVED_OUTPUT) {
+                throw ModelException(
+                    429,
+                    "Local token budget: totalTokensPerMinute must be greater than the $RESERVED_OUTPUT reserved output tokens or 0/unlimited; configured ${limits.totalTokensPerMinute}",
+                    retryable = false,
+                    code = "local_invalid_token_budget",
+                )
+            }
             val totalInputCap = limits.totalTokensPerMinute.takeIf { it > RESERVED_OUTPUT }?.minus(RESERVED_OUTPUT) ?: 0
             val maxInput = listOf(limits.inputTokensPerMinute, totalInputCap).filter { it > 0 }.minOrNull() ?: 0
             val fitted = TokenEstimator.fit(instructions, input, tools, maxInput)

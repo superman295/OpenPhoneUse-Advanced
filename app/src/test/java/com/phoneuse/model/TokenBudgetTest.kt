@@ -129,6 +129,26 @@ class TokenBudgetTest {
         assertTrue("simple estimate=${estimate.inputTotal}", estimate.inputTotal < 1_000)
     }
 
+    @Test fun impossibleTotalTokenBudgetFailsFastInsteadOfWaiting() = runTest {
+        TokenBudgetManager.reset()
+        val fake = object : ModelClient {
+            override suspend fun next(
+                instructions: String,
+                input: List<InputItem>,
+                tools: List<ToolSpec>,
+                onTextDelta: (String) -> Unit,
+            ): ModelTurn = ModelTurn("ok", emptyList(), Usage(1, 1))
+        }
+        val client = TokenBudgetManager.wrap("COMPATIBLE/model", RateLimits(totalTokensPerMinute = 512), fake)
+        try {
+            client.next("", listOf(InputItem.UserText("oi")), emptyList())
+            org.junit.Assert.fail("expected local_invalid_token_budget")
+        } catch (e: ModelException) {
+            assertEquals("local_invalid_token_budget", e.code)
+        }
+        TokenBudgetManager.reset()
+    }
+
     @Test fun featureToggleMatchesCapabilityGroups() {
         assertTrue(FeatureToggles.isDisabled("termux_exec", setOf("termux")))
         assertTrue(FeatureToggles.isDisabled("vision_verify", setOf("vision")))
