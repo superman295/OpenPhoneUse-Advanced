@@ -140,9 +140,16 @@ $body
 
     fun csv(content: String): String = parseRows(content).joinToString("\n") { row ->
         row.joinToString(",") { cell ->
-            if (cell.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + cell.replace("\"", "\"\"") + "\"" else cell
+            val safe = if (csvFormulaLike(cell)) "'" + cell else cell
+            if (safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
         }
     } + "\n"
+
+    /** Spreadsheet formula injection guard: a leading apostrophe keeps external text as text in common readers. */
+    private fun csvFormulaLike(cell: String): Boolean {
+        val first = cell.firstOrNull { !it.isWhitespace() } ?: return false
+        return first == '=' || first == '+' || first == '-' || first == '@' || first == '\t'
+    }
 
     fun writeXlsx(output: File, title: String, content: String) {
         ZipOutputStream(output.outputStream().buffered()).use { zip ->
