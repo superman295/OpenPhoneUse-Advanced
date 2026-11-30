@@ -159,3 +159,8 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Integrada ao agente principal e especialistas com acesso a ferramentas avançadas; limitações de falsos positivos documentadas.
 - Teste unitário específico passou.
 
+## Continuação 2.0 — evidência LeviLauncher e lint
+
+- `levilauncher_detect` agora também inspeciona entradas nativas `.so` visíveis no APK instalado quando acessível, mantendo explicitamente que presença de bibliotecas não prova compatibilidade ABI.
+- Erros reais de lint dos previews de widgets foram corrigidos (`app:tint`); `lintDebug` passou.
+
