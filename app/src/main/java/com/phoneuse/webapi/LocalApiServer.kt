@@ -96,16 +96,23 @@ class LocalApiServer(
     private fun handleClient(client: Socket) {
         client.soTimeout = 10_000
         val input = BufferedInputStream(client.getInputStream())
-        val request = readRequest(input) ?: return
-        val response = runBlocking {
-            runCatching { route(request) }.getOrElse {
-                Response(500, jsonObject("error" to JsonPrimitive(it.message ?: "internal error")))
+        val response = try {
+            val expectedToken = runBlocking { tokenProvider() }
+            val request = readRequest(input, expectedToken) ?: return
+            runBlocking {
+                runCatching { route(request) }.getOrElse {
+                    Response(500, jsonObject("error" to JsonPrimitive(it.message ?: "internal error")))
+                }
             }
+        } catch (_: UnauthorizedRequest) {
+            Response(401, jsonObject("error" to JsonPrimitive("unauthorized; use Authorization: Bearer <token> or the tokenized panel URL")))
         }
         writeResponse(client, response)
     }
 
-    private fun readRequest(input: BufferedInputStream): Request? {
+    private class UnauthorizedRequest : RuntimeException()
+
+    private fun readRequest(input: BufferedInputStream, expectedToken: String): Request? {
         val headerBytes = ByteArrayOutputStream()
         var state = 0
         while (headerBytes.size() < 32_768) {
@@ -135,6 +142,9 @@ class LocalApiServer(
             val idx = line.indexOf(':')
             if (idx > 0) line.substring(0, idx).trim().lowercase() to line.substring(idx + 1).trim() else null
         }.toMap()
+        // Authenticate as soon as headers are parsed. In particular, do not spend a worker reading a large or
+        // slowly-delivered body for a connection that cannot use this local API at all.
+        if (!authorized(Request(method, path, query, headers, ByteArray(0)), expectedToken)) throw UnauthorizedRequest()
         val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
         if (contentLength > 64_000) return Request(method, path, query, headers, ByteArray(0), tooLarge = true)
         val body = ByteArray(contentLength)
