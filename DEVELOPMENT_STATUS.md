@@ -84,3 +84,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Ferramentas `local_ai_*` implementadas para detectar Ollama/llama.cpp, iniciar servidores loopback, baixar modelos Ollama com confirmação, testar endpoint `/models` e configurar o provedor COMPATIBLE.
 - Nenhum modelo ou resposta é simulado; ausência de runtime/modelo gera erro explícito. Download inicial exige internet, mas inferência posterior é local.
 - Teste novo aprovado: `LocalAiSupportTest`.
+
+## Continuação 2.0 — memória persistente ampliada
+
+- Entradas de memória agora persistem embeddings hashing locais e suportam escopos `EPISODIC` e `PROCEDURAL` no agente e na interface.
+- Entradas antigas sem embedding continuam compatíveis e recebem cálculo sob demanda durante a busca.
+- Teste novo aprovado: `ScopedMemoryEmbeddingTest`.

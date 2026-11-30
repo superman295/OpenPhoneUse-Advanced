@@ -107,9 +107,9 @@ internal class MultiAgentAndMemoryModule(
             ),
             ToolSpec(
                 "scoped_memory_save",
-                "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, or SOLVED_ISSUE.",
+                "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL.",
                 obj(
-                    "scope" to str("GLOBAL, PROJECT, AGENT, DECISION, or SOLVED_ISSUE."),
+                    "scope" to str("GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL."),
                     "title" to str("Short searchable title."),
                     "content" to str("Concise factual note or decision."),
                     "scope_id" to str("Optional project ID or agent ID."),

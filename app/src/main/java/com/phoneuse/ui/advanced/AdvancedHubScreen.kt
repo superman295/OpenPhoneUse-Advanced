@@ -85,6 +85,8 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
     MemoryScope.AGENT -> hubTr("AGENT", "AGENTE")
     MemoryScope.DECISION -> hubTr("DECISION", "DECISÃO")
     MemoryScope.SOLVED_ISSUE -> hubTr("SOLVED_ISSUE", "PROBLEMA_RESOLVIDO")
+    MemoryScope.EPISODIC -> hubTr("EPISODIC", "EPISÓDICA")
+    MemoryScope.PROCEDURAL -> hubTr("PROCEDURAL", "PROCEDURAL")
 }
 
 /**

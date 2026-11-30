@@ -18,6 +18,8 @@ enum class MemoryScope {
     AGENT,
     DECISION,
     SOLVED_ISSUE,
+    EPISODIC,
+    PROCEDURAL,
 }
 
 @Serializable
@@ -28,6 +30,8 @@ data class ScopedMemoryEntry(
     val title: String,
     val content: String,
     val tags: List<String> = emptyList(),
+    /** Deterministic local hashing embedding; empty in legacy entries until computed on demand. */
+    val embedding: List<Float> = emptyList(),
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
 )
@@ -72,6 +76,7 @@ class ScopedMemoryStore(
             title = title.trim(),
             content = content.trim(),
             tags = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
+            embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + tags.joinToString(" ")).toList(),
             createdAtMs = ts,
             updatedAtMs = ts,
         )
@@ -122,7 +127,12 @@ class ScopedMemoryStore(
             val text = "${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}"
             val hay = tokenize(text)
             val overlap = if (terms.isEmpty()) 1 else terms.count { it in hay }
-            val semantic = if (query.isBlank()) 0f else LocalSemanticEmbedder.cosine(queryEmbedding, LocalSemanticEmbedder.embed(text))
+            val entryEmbedding = if (entry.embedding.size == LocalSemanticEmbedder.DIMENSIONS) {
+                entry.embedding.toFloatArray()
+            } else {
+                LocalSemanticEmbedder.embed(text)
+            }
+            val semantic = if (query.isBlank()) 0f else LocalSemanticEmbedder.cosine(queryEmbedding, entryEmbedding)
             entry to (overlap.toFloat() + semantic.coerceAtLeast(0f) * 2f)
         }
             .filter { (_, score) -> terms.isEmpty() || score > 0f }
