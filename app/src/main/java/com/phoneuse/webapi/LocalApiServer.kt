@@ -15,6 +15,9 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** Result of accepting an authenticated incoming automation webhook. */
 data class WebhookTask(val id: String, val title: String)
@@ -37,7 +40,13 @@ class LocalApiServer(
 ) {
     private var socket: ServerSocket? = null
     private var acceptThread: Thread? = null
+    @Volatile private var clientExecutor = newClientExecutor()
     private val json = Json { ignoreUnknownKeys = true }
+
+    private companion object {
+        const val CLIENT_THREADS = 8
+        const val CLIENT_QUEUE = 64
+    }
 
     val isRunning: Boolean get() = socket?.isClosed == false
     val loopbackUrl: String get() = "http://127.0.0.1:$port"
@@ -48,6 +57,7 @@ class LocalApiServer(
         ss.reuseAddress = true
         ss.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 16)
         socket = ss
+        if (clientExecutor.isShutdown) clientExecutor = newClientExecutor()
         acceptThread = Thread({ acceptLoop(ss) }, "opua-local-api-accept").apply {
             isDaemon = true
             start()
@@ -58,16 +68,29 @@ class LocalApiServer(
     fun stop() {
         runCatching { socket?.close() }
         socket = null
+        clientExecutor.shutdownNow()
     }
 
     private fun acceptLoop(serverSocket: ServerSocket) {
         while (!serverSocket.isClosed) {
             val client = runCatching { serverSocket.accept() }.getOrNull() ?: break
-            Thread({ runCatching { handleClient(client) }; runCatching { client.close() } }, "opua-local-api-client").apply {
-                isDaemon = true
-                start()
-            }
+            runCatching {
+                clientExecutor.execute {
+                    runCatching { handleClient(client) }
+                    runCatching { client.close() }
+                }
+            }.onFailure { runCatching { client.close() } }
         }
+    }
+
+    private fun newClientExecutor(): ThreadPoolExecutor = ThreadPoolExecutor(
+        CLIENT_THREADS,
+        CLIENT_THREADS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(CLIENT_QUEUE),
+    ) { runnable ->
+        Thread(runnable, "opua-local-api-client").apply { isDaemon = true }
     }
 
     private fun handleClient(client: Socket) {
