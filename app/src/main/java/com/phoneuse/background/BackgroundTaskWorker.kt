@@ -3,10 +3,10 @@ package com.phoneuse.background
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -70,7 +70,16 @@ class BackgroundTaskWorker(
             .setContentText(tr("Recovering task queue...", "작업 큐 복구 중...", "Recuperando fila de tarefas..."))
             .setOngoing(true)
             .build()
-        setForeground(ForegroundInfo(AutonomousTaskService.NOTIFICATION_ID + 100, notification))
+        val foreground = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                AutonomousTaskService.NOTIFICATION_ID + 100,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            ForegroundInfo(AutonomousTaskService.NOTIFICATION_ID + 100, notification)
+        }
+        setForeground(foreground)
     }
 
     companion object {
@@ -80,7 +89,6 @@ class BackgroundTaskWorker(
 
         fun scheduleRecovery(context: Context) {
             val req = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -95,7 +103,6 @@ class BackgroundTaskWorker(
         /** Boot/update recovery may run without network; the service itself re-queues network-dependent work. */
         fun scheduleBootRecovery(context: Context) {
             val req = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build()
             WorkManager.getInstance(context)
