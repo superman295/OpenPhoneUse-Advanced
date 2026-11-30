@@ -1,4 +1,18 @@
 
+## Atualização 3.0.0 — Inteligência coletiva (2026-11-30)
+
+Implementado sobre a correção 2.0.1 sem remover funcionalidades:
+
+- `CollectiveOrchestrator` e ferramenta `agent_orchestrate`: seleção automática de especialistas por complexidade, uso de memória coletiva relevante, execução paralela limitada, revisão independente, autocorreção única e persistência de estratégias/falhas;
+- `agent_delegate` passou a aceitar provedor/modelo/complexidade por tarefa; `SpecialistAgentExecutor` ajusta esforço/latência automaticamente conforme complexidade;
+- `TeamBenchmarker`/`agent_team_benchmark`: comparação real entre agente individual e equipe na mesma tarefa, com confirmação de custo e métricas determinísticas;
+- planos de codificação agora persistem em `coding_sessions.json`, preservando etapas, falhas e verificações após morte do processo;
+- níveis de autonomia configuráveis na aba Status alteram orçamento de etapas/instruções sem desativar segurança;
+- ferramentas `vision_find`, `vision_verify`, `vision_digest` adicionadas para interpretação/verificação visual econômica;
+- prompts operacionais atualizados para preferir orquestração coletiva e verificação visual antes de declarar conclusão.
+
+Decisões técnicas: orquestração limitada a 4 agentes e uma rodada corretiva para evitar ciclos/custos no Galaxy A54. Benchmark mede evidências definidas pelo usuário e não afirma medir inteligência universal. Aprendizado operacional é recuperação persistente de estratégias/falhas, não treinamento de modelo.
+
 ## Atualização 2.0.1 — correção de excesso de ferramentas (2026-11-29)
 
 Implementado após erro real `'tools': maximum number of items is 128` no provedor compatível com OpenAI:

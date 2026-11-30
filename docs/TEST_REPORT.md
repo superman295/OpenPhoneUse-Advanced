@@ -1,4 +1,4 @@
-# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 2.0
+# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 3.0
 
 ## 1. Testes Automatizados Executados (Ambiente CI / VM Linux)
 
@@ -32,3 +32,19 @@ Foram adicionados e executados testes unitários para automação avançada, web
 Resultado local final: **1.656 testes executados, 0 falhas, 0 erros, 1 skipped**; `lintDebug` aprovado e `assembleRelease` assinado aprovado. Foram adicionados testes de seleção dinâmica com mais de 128 ferramentas registradas, cobrindo conversa simples, visão, programação, MCP, multiagentes, deduplicação, descoberta dinâmica e redução controlada do limite. Também foi adicionado teste de carregamento MCP sob demanda: um "Olá" não consulta nem expõe ferramentas MCP; `discover` carrega o servidor habilitado posteriormente.
 
 APK release 2.0.1 ARM64: `OpenPhoneUse-Advanced-v2.0.1-release.apk`; SHA-256 `4475045410532c88a222ef4676db84cb4b44dfde688ecf8ee4707fcb5a34a3d7`; certificado V2 SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`, o mesmo da versão 2.0.0, preservando compatibilidade de atualização.
+
+
+## 6. Validação da versão 3.0.0 — inteligência coletiva
+
+Resultado local final: **1.664 testes executados, 0 falhas, 0 erros, 1 skipped**; `lintDebug` e `lintRelease` aprovados; `assembleRelease` assinado aprovado. Cobertura adicional integrada:
+
+- orquestração coletiva com seleção por complexidade, recuperação de memória, revisão independente, autocorreção limitada, verificação e persistência de estratégia/falha;
+- benchmark operacional individual versus equipe em tarefa real simulada por clientes controlados, com métricas de qualidade/latência/tokens;
+- visão inteligente com busca de elementos, verificação PASS/FAIL e digest conciso de tela;
+- persistência de planos de codificação após recriação do motor, simulando morte/reinício do processo;
+- integração das ferramentas de visão ao especialista Android, incluindo migração de perfis persistidos;
+- governança dinâmica de ferramentas preservada com mais de 128 ferramentas registradas.
+
+Validação de segurança/performance: não foram encontrados segredos no repositório/APK por inspeção de fluxo; assinatura permanece fora do Git; redação de segredos, confirmações de risco, confinamento de arquivos e tool calling dinâmico seguem cobertos por testes. O desempenho móvel foi controlado limitando orquestração a até 4 especialistas e uma rodada corretiva; ainda não há benchmark físico de bateria/térmico no Galaxy A54.
+
+SHA-256 do APK 3.0.0: `2ae0a7ec3f3697c9b04c2e8b0ba4101bb8129206542f500258759f3bfc622a15`.

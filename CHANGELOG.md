@@ -2,6 +2,22 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.0.0] - 2026-11-30
+
+### Inteligência coletiva
+- Adicionada orquestração coletiva real (`agent_orchestrate`): avalia complexidade, seleciona especialistas habilitados dentro do limite do aparelho, recupera memória coletiva relevante, executa rodadas paralelas limitadas, faz revisão independente, executa no máximo uma rodada de autocorreção/verificação e persiste estratégias ou falhas para execuções futuras.
+- Adicionado roteamento adaptativo de esforço/latência por complexidade da tarefa e por especialista; overrides de provedor/modelo por tarefa e por perfil continuam disponíveis.
+- `agent_delegate` agora aceita overrides opcionais de provedor/modelo/complexidade por tarefa delegada.
+- Adicionado benchmark operacional (`agent_team_benchmark`) comparando um agente individual contra equipe coletiva na mesma tarefa real fornecida pelo usuário, com pontuação determinística por evidências/palavras exigidas, latência, delta de tokens e tamanho da saída; exige confirmação por consumir API.
+- Memória operacional coletiva agora registra episódios, estratégias bem-sucedidas e padrões de falha da orquestração em escopo persistente, sem enviar memórias inteiras desnecessariamente aos modelos.
+- Planos de codificação (`CodingSessionEngine`) passaram a persistir estado em disco, preservando etapas, falhas consecutivas, assinatura de erro e verificações após encerramento do processo.
+- Adicionados níveis de autonomia Supervisionado/Equilibrado/Prolongado na aba Status, alterando orçamento de etapas e instruções de checkpoint/recuperação sem desativar confirmações ou proteções.
+- Adicionada visão operacional inteligente (`vision_find`, `vision_verify`, `vision_digest`) para localizar elementos, verificar resultado de ações e orientar navegação Android com menos tokens que uma árvore completa.
+- O prompt operacional agora prefere orquestração coletiva em trabalho substancial e verificação visual concisa antes de declarar sucesso.
+
+### Limitações honestas mantidas
+A pontuação do benchmark é comparativa e determinística, não uma medida universal de inteligência. A seleção automática escolhe agentes e esforço/latência; provedores/modelos específicos continuam dependentes de configuração, disponibilidade e overrides. A visão continua limitada pelas regras do Android e não promete controle com tela bloqueada. O aprendizado operacional usa memória lexical/vetorial hashing local, não treinamento ou fine-tuning de modelos.
+
 ## [2.0.1] - 2026-11-29
 
 ### Correção urgente de excesso de ferramentas
