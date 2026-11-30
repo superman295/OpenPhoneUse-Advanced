@@ -46,6 +46,8 @@ class DocumentGeneratorTest {
         assertEquals(listOf("Name", "Value"), rows[0])
         assertTrue(DocumentGenerator.csv("a,b\n\"x,y\",2").contains("\"x,y\""))
         assertTrue(DocumentGenerator.csv("=cmd()\n+1\n-normal\n@sum").lineSequence().take(4).all { it.startsWith("\'") })
+        assertTrue(DocumentGenerator.csv("-12.50").startsWith("-12.50"))
+        assertTrue(DocumentGenerator.csv("-1+cmd()").startsWith("\'-1+cmd()"))
 
         val xlsx = File(tmp.root, "sheet.xlsx")
         DocumentGenerator.write(DocumentGenerator.Format.XLSX, "Plan", "Name,Value\nAlpha,42", xlsx)
