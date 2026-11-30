@@ -49,6 +49,14 @@ data class BackgroundTaskRecord(
     val tokensUsed: Int = 0,
     val retryCount: Int = 0,
     val maxRetries: Int = 3,
+    /** Higher priority runs first among runnable queued tasks. */
+    val priority: Int = 0,
+    /** Task ids that must be COMPLETED before this task may run. */
+    val dependsOn: List<String> = emptyList(),
+    /** Minutes after completion when a copy of the task is re-queued; 0 disables recurrence. */
+    val recurrenceMinutes: Int = 0,
+    /** Earliest time the task may run; 0 means immediately. */
+    val nextRunAtMs: Long = 0L,
     val checkpoints: List<BackgroundTaskCheckpoint> = emptyList(),
     val lastError: String? = null,
     val resultSummary: String? = null,

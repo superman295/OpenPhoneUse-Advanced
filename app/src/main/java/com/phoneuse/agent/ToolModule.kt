@@ -33,6 +33,9 @@ interface ToolModule {
     fun handles(name: String): Boolean = specs.any { it.name == name }
 
     suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult
+
+    /** Load additional relevant tool specs during execution; static modules have none. */
+    suspend fun discover(query: String): List<ToolSpec> = emptyList()
 }
 
 /** What the executor lends a module for one call. */

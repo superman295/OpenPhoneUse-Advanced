@@ -23,6 +23,7 @@ internal object ToolRegistry {
             ReplyModule { phone.lastLocation },
             MessagingModule(d.messaging, d.gate, d.userFixedSend, d.userAskedDelete),
             PlanModule(),
+            VisionIntelligenceModule(d.device),
             ControlsModule(d.phone?.controls),
             PeopleModule(d.phone?.callLog, d.phone?.contactAdder, d.gate, d.userGaveContact),
             ConnectorModule(d.connectors, d.confirming),

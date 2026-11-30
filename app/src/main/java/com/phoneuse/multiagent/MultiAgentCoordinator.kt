@@ -1,5 +1,6 @@
 package com.phoneuse.multiagent
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -58,6 +59,34 @@ class MultiAgentCoordinator(
         saveLocked()
     }
 
+    suspend fun addProfile(profile: AgentProfile): AgentProfile = stateMutex.withLock {
+        ensureLoadedLocked()
+        require(profile.id.matches(Regex("^[a-z][a-z0-9_-]{2,40}$"))) { "agent id must be lowercase letters/digits/_/- (3-41 chars)" }
+        require(_settings.value.profiles.none { it.id == profile.id }) { "agent id already exists: ${profile.id}" }
+        require(_settings.value.profiles.size < 16) { "at most 16 agent profiles are supported on this device" }
+        require(profile.instructions.isNotBlank()) { "agent instructions are required" }
+        val clean = profile.copy(
+            name = profile.name.trim().ifBlank { profile.id },
+            instructions = profile.instructions.trim().take(1200),
+            allowedTools = profile.allowedTools.distinct().take(40),
+            maxTokensPerRun = profile.maxTokensPerRun.coerceIn(2_000, 200_000),
+            maxToolCallsPerTurn = profile.maxToolCallsPerTurn.coerceIn(1, 12),
+        )
+        _settings.value = _settings.value.copy(profiles = _settings.value.profiles + clean)
+        saveLocked()
+        clean
+    }
+
+    suspend fun deleteProfile(agentId: String): Boolean = stateMutex.withLock {
+        ensureLoadedLocked()
+        require(agentId !in MultiAgentSettings.defaultProfiles().map { it.id }) { "built-in agents can be disabled but not deleted" }
+        val before = _settings.value.profiles.size
+        _settings.value = _settings.value.copy(profiles = _settings.value.profiles.filterNot { it.id == agentId })
+        val changed = _settings.value.profiles.size != before
+        if (changed) saveLocked()
+        changed
+    }
+
     suspend fun updateProfile(agentId: String, transform: (AgentProfile) -> AgentProfile): AgentProfile? = stateMutex.withLock {
         ensureLoadedLocked()
         var out: AgentProfile? = null
@@ -79,8 +108,7 @@ class MultiAgentCoordinator(
 
     /** Executes [block] while holding an exclusive per-file lock to prevent multi-agent edit conflicts. */
     suspend fun <T> withFileLock(path: String, block: suspend () -> T): T {
-        val canonical = File(path).absolutePath
-        val lock = fileLocks.computeIfAbsent(canonical) { Mutex() }
+        val lock = fileLocks.computeIfAbsent(canonicalLockPath(path)) { Mutex() }
         return lock.withLock { block() }
     }
 
@@ -120,14 +148,19 @@ class MultiAgentCoordinator(
                     updateProfile(profile.id) { it.copy(state = AgentRunState.RUNNING, lastActionSummary = task.title) }
 
                     try {
-                        val output = if (profile.role.requiresUiControl) {
-                            withVisualControlLock(profile.id) { executor(profile, task) }
-                        } else {
-                            executor(profile, task)
+                        val output = withTaskFileLocks(task.targetFiles) {
+                            if (profile.role.requiresUiControl) {
+                                withVisualControlLock(profile.id) { executor(profile, task) }
+                            } else {
+                                executor(profile, task)
+                            }
                         }
                         updateProfile(profile.id) { it.copy(state = AgentRunState.COMPLETED, lastActionSummary = "Done: ${task.title}") }
                         recordMessage(profile.id, task.fromAgentId, "Result: ${task.title}", output.take(1000))
                         DelegatedResult(profile.id, task.title, output, success = true)
+                    } catch (e: CancellationException) {
+                        updateProfile(profile.id) { it.copy(state = AgentRunState.IDLE, lastActionSummary = "Cancelled: ${task.title}") }
+                        throw e
                     } catch (e: Exception) {
                         val err = e.message ?: "Agent execution failed"
                         updateProfile(profile.id) { it.copy(state = AgentRunState.FAILED, lastActionSummary = "Failed: $err") }
@@ -136,6 +169,21 @@ class MultiAgentCoordinator(
                 }
             }
         }.awaitAll()
+    }
+
+
+    private suspend fun <T> withTaskFileLocks(paths: List<String>, block: suspend () -> T): T {
+        val unique = paths.map { canonicalLockPath(it) }.distinct().sorted()
+        suspend fun lockAt(index: Int): T =
+            if (index >= unique.size) block() else withFileLock(unique[index]) { lockAt(index + 1) }
+        return lockAt(0)
+    }
+
+    private fun canonicalLockPath(path: String): String {
+        val raw = File(path.trim())
+        // Relative project paths use the same shared-storage root as AdvancedFileTools, so locks overlap with absolute paths.
+        val resolved = if (raw.isAbsolute) raw else File("/storage/emulated/0", raw.path)
+        return runCatching { resolved.canonicalPath }.getOrDefault(resolved.absolutePath)
     }
 
     private fun recordMessage(from: String, to: String, title: String, content: String) {
@@ -154,7 +202,22 @@ class MultiAgentCoordinator(
         if (!loaded) {
             if (storeFile.isFile) {
                 runCatching {
-                    _settings.value = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
+                    val loadedSettings = json.decodeFromString<MultiAgentSettings>(storeFile.readText())
+                    _settings.value = loadedSettings.copy(
+                        profiles = loadedSettings.profiles.map { profile ->
+                            var migrated = profile
+                            if (migrated.id == "executor" && "termux_" in migrated.allowedTools && "ssh_" !in migrated.allowedTools) {
+                                migrated = migrated.copy(allowedTools = migrated.allowedTools + "ssh_")
+                            }
+                            if (migrated.id == "android_specialist") {
+                                val visual = MultiAgentSettings.defaultProfiles().first { it.id == "android_specialist" }.allowedTools
+                                migrated = migrated.copy(
+                                    allowedTools = (migrated.allowedTools + visual).distinct(),
+                                )
+                            }
+                            migrated
+                        },
+                    )
                 }
             }
             loaded = true
@@ -173,6 +236,10 @@ class MultiAgentCoordinator(
         val title: String,
         val prompt: String,
         val fromAgentId: String = "supervisor",
+        val targetFiles: List<String> = emptyList(),
+        val providerOverride: String = "",
+        val modelOverride: String = "",
+        val complexity: Int = 0,
     )
 
     data class DelegatedResult(

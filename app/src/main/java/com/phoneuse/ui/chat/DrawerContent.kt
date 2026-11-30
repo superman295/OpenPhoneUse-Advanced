@@ -24,12 +24,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,18 +42,85 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoneuse.agent.FeatureToggles
+import com.phoneuse.app.AppGraph
 import com.phoneuse.chat.Conversation
+import kotlinx.coroutines.launch
 import com.phoneuse.ui.theme.MonoStyle
 import com.phoneuse.ui.theme.PuIcons
 import com.phoneuse.ui.theme.pu
 import java.time.ZoneId
+
+
+private fun panelText(pt: String, en: String): String =
+    if (com.phoneuse.i18n.Lang.portuguese) pt else en
+
+@Composable
+private fun FeaturePanel() {
+    val c = pu
+    val scope = rememberCoroutineScope()
+    val manual by AppGraph.settings.featureManualMode.collectAsState(initial = false)
+    val disabled by AppGraph.settings.disabledFeatureGroups.collectAsState(initial = emptySet())
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.sunken)
+            .border(1.dp, c.line, shape),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button) { expanded = !expanded }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(panelText("Funções da IA", "AI functions"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            Text(if (manual) panelText("Manual", "Manual") else panelText("Auto", "Auto"), fontSize = 12.sp, color = c.textSub, style = MonoStyle)
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(panelText("Controle manual", "Manual control"), Modifier.weight(1f), fontSize = 13.sp, color = c.text)
+                Switch(checked = manual, onCheckedChange = { scope.launch { AppGraph.settings.setFeatureManualMode(it) } })
+            }
+            Text(
+                if (manual) {
+                    panelText("Desligar aqui bloqueia o uso pela IA neste aparelho.", "Off here blocks the AI from using that capability.")
+                } else {
+                    panelText("Automático: a IA escolhe só as funções relevantes por tarefa; nada é bloqueado permanentemente.", "Automatic: the AI selects only task-relevant capabilities; nothing is permanently blocked.")
+                },
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+                fontSize = 12.sp,
+                color = c.textSub,
+            )
+            LazyColumn(Modifier.fillMaxWidth().height(260.dp)) {
+                items(FeatureToggles.groups, key = { it.id }) { group ->
+                    val enabled = !manual || group.id !in disabled
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (com.phoneuse.i18n.Lang.portuguese) group.labelPt else group.labelEn, Modifier.weight(1f), fontSize = 13.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Switch(
+                            checked = enabled,
+                            enabled = manual,
+                            onCheckedChange = { on -> scope.launch { AppGraph.settings.setFeatureGroupDisabled(group.id, !on) } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * The Drawer board: app name + 새 대화, conversations grouped by day, settings with the sign-in line.
@@ -75,28 +146,61 @@ fun DrawerContent(
     var confirmDelete by remember { mutableStateOf<Conversation?>(null) }
     val now = remember(conversations) { System.currentTimeMillis() }
     val zone = remember { ZoneId.systemDefault() }
-    val groups = remember(conversations, now) { groupConversations(conversations, now, zone) }
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(conversations, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) conversations else conversations.filter { it.title.lowercase().contains(q) }
+    }
+    val groups = remember(filtered, now) { groupConversations(filtered, now, zone) }
 
     Column(modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("OpenPhoneUse", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = c.text)
-            val pill = RoundedCornerShape(20.dp)
+        }
+
+        val searchShape = RoundedCornerShape(20.dp)
+        Box(
+            Modifier
+                .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(searchShape)
+                .background(c.sunken)
+                .border(1.dp, c.lineSoft, searchShape)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                Text(tr("Search chats", "대화 검색", "Buscar conversas"), fontSize = 14.sp, color = c.textSub)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = c.text),
+                cursorBrush = SolidColor(c.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        run {
+            val tool = RoundedCornerShape(14.dp)
             Row(
                 Modifier
-                    .height(40.dp)
-                    .clip(pill)
-                    .background(c.surface)
-                    .border(1.dp, c.line, pill)
+                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 4.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(tool)
                     .clickable(role = Role.Button, onClick = onNewChat)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(PuIcons.Plus, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(tr("New chat", "새 대화"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.text)
+                Icon(PuIcons.Plus, null, tint = c.text, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(tr("New chat", "새 대화", "Nova conversa"), Modifier.weight(1f), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
             }
         }
 
@@ -133,14 +237,16 @@ fun DrawerContent(
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Advanced Hub", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text("1.0", fontSize = 12.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
+                Text(tr("Advanced Hub", "어드밴스드 허브", "Central avançada"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text("3.0", fontSize = 12.sp, color = c.textSub, style = com.phoneuse.ui.theme.MonoStyle)
             }
         }
 
+        FeaturePanel()
+
         if (groups.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
-                Text(tr("No chats yet", "아직 대화가 없어요"), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
+                Text(if (query.isBlank()) tr("No chats yet", "아직 대화가 없어요", "Ainda não há conversas") else tr("No chats found", "검색 결과가 없어요", "Nenhuma conversa encontrada"), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.text)
                 Spacer(Modifier.height(4.dp))
                 Text(tr("Chats pile up here once you ask for something.", "할 일을 말하면 여기에 쌓여요."), fontSize = 13.sp, color = c.textSub)
             }

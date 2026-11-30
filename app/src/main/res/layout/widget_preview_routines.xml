@@ -2,6 +2,7 @@
 <!-- The widget picker's preview of the routines (static; the widget itself is drawn by Glance): the section label
      and rows of a name over a mono "when" line with a round run button. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_preview_bg"
@@ -75,7 +76,7 @@
             android:importantForAccessibility="no"
             android:padding="14dp"
             android:src="@drawable/ic_widget_play"
-            android:tint="@color/widget_preview_text" />
+            app:tint="@color/widget_preview_text" />
     </LinearLayout>
 
     <LinearLayout
@@ -120,6 +121,6 @@
             android:importantForAccessibility="no"
             android:padding="14dp"
             android:src="@drawable/ic_widget_play"
-            android:tint="@color/widget_preview_text" />
+            app:tint="@color/widget_preview_text" />
     </LinearLayout>
 </LinearLayout>

@@ -15,8 +15,11 @@ android {
         applicationId = "com.phoneuse.advanced"
         minSdk = 30
         targetSdk = 36
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 112
+        versionName = "3.1.3"
+        // The documented target device class is ARM64 (Galaxy A54); limiting native OCR libraries avoids
+        // shipping large x86/armeabi ML Kit binaries users cannot execute.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's
@@ -90,6 +93,7 @@ dependencies {
     implementation(libs.window)
     // Place routines: geofences (Galaxy phones have Play services; without them place routines are off).
     implementation(libs.play.services.location)
+    implementation(libs.mlkit.text.recognition)
     // Home-screen widgets (widget/): Glance, and WorkManager for the Today brief's background refresh.
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

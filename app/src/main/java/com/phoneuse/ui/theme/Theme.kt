@@ -16,10 +16,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
-import com.phoneuse.R
 import com.phoneuse.app.ThemeMode
 
 /** Design tokens for the light and dark themes. */
@@ -76,92 +73,92 @@ data class PuColors(
 
 val LightPu = PuColors(
     dark = false,
-    bg = Color(0xFFF2F2EF),
-    surface = Color(0xFFFFFFFF),
-    line = Color(0xFFE3E3DE),
-    lineSoft = Color(0xFFECECE8),
-    inputBorder = Color(0xFFDADAD4),
-    text = Color(0xFF171816),
-    textSub = Color(0xFF5F605A),
-    text2 = Color(0xFF3B3C37),
-    bubble = Color(0xFFE6E6E0),
-    primary = Color(0xFF171816),
+    bg = Color(0xFFFFFFFF),
+    surface = Color(0xFFF7F7F8),
+    line = Color(0xFFE5E5E5),
+    lineSoft = Color(0xFFF0F0F0),
+    inputBorder = Color(0xFFD9D9D9),
+    text = Color(0xFF0D0D0D),
+    textSub = Color(0xFF6E6E6E),
+    text2 = Color(0xFF353535),
+    bubble = Color(0xFFF1F1F1),
+    primary = Color(0xFF0D0D0D),
     onPrimary = Color(0xFFFFFFFF),
-    accent = Color(0xFFE4572E),
-    accentText = Color(0xFFB23C14),
-    accentSoft = Color(0xFFFCEDE7),
-    accentBorder = Color(0xFFF3CDBE),
+    accent = Color(0xFF10A37F),
+    accentText = Color(0xFF0B7A5C),
+    accentSoft = Color(0xFFE8F5F1),
+    accentBorder = Color(0xFFB9E2D4),
     danger = Color(0xFFB42318),
     dangerSoft = Color(0xFFFEF0EE),
     dangerBorder = Color(0xFFF3C9C3),
-    money = Color(0xFFB23C14),
-    moneySoft = Color(0xFFFCEDE7),
-    moneyBorder = Color(0xFFF3CDBE),
-    secure = Color(0xFF171816),
-    secureSoft = Color(0xFFF2F2EF),
-    secureBorder = Color(0xFFE3E3DE),
-    success = Color(0xFF171816),
-    sunken = Color(0xFFF2F2EF),
-    chip = Color(0xFFF7F7F4),
-    segmentBg = Color(0xFFECECE8),
+    money = Color(0xFF0B7A5C),
+    moneySoft = Color(0xFFE8F5F1),
+    moneyBorder = Color(0xFFB9E2D4),
+    secure = Color(0xFF0D0D0D),
+    secureSoft = Color(0xFFF7F7F8),
+    secureBorder = Color(0xFFE5E5E5),
+    success = Color(0xFF0D0D0D),
+    sunken = Color(0xFFF7F7F8),
+    chip = Color(0xFFF7F7F8),
+    segmentBg = Color(0xFFEFEFEF),
     segmentOn = Color(0xFFFFFFFF),
-    switchOff = Color(0xFFC9C9C2),
-    radioOff = Color(0xFFA5A69F),
+    switchOff = Color(0xFFCFCFCF),
+    radioOff = Color(0xFF9B9B9B),
     scrim = Color(0x5214161A),
-    glow = Color(0xFFE4572E),
-    agentDot = Color(0xFFE4572E),
-    liveBg = Color(0xFFFCEDE7),
-    liveBorder = Color(0xFFF3CDBE),
-    liveText = Color(0xFFB23C14),
-    memory = Color(0xFF5F605A),
-    memorySoft = Color(0xFFECECE8),
-    memoryText = Color(0xFF171816),
-    guessBg = Color(0xFFFFF8F6),
+    glow = Color(0xFF10A37F),
+    agentDot = Color(0xFF10A37F),
+    liveBg = Color(0xFFE8F5F1),
+    liveBorder = Color(0xFFB9E2D4),
+    liveText = Color(0xFF0B7A5C),
+    memory = Color(0xFF6E6E6E),
+    memorySoft = Color(0xFFF1F1F1),
+    memoryText = Color(0xFF0D0D0D),
+    guessBg = Color(0xFFF8FBFA),
 )
 
 val DarkPu = PuColors(
     dark = true,
-    bg = Color(0xFF0E1013),
-    surface = Color(0xFF171A1F),
-    line = Color(0xFF2A2F37),
-    lineSoft = Color(0xFF242932),
-    inputBorder = Color(0xFF2A2F37),
-    text = Color(0xFFECEEF2),
-    textSub = Color(0xFF9BA3AF),
-    text2 = Color(0xFFC3C9D2),
-    bubble = Color(0xFF252B36),
-    primary = Color(0xFFECEEF2),
-    onPrimary = Color(0xFF0E1013),
-    accent = Color(0xFFE4572E),
-    accentText = Color(0xFFFFB59A),
-    accentSoft = Color(0xFF3A2219),
-    accentBorder = Color(0xFF5A3324),
+    bg = Color(0xFF212121),
+    surface = Color(0xFF2F2F2F),
+    line = Color(0xFF424242),
+    lineSoft = Color(0xFF383838),
+    inputBorder = Color(0xFF4A4A4A),
+    text = Color(0xFFF5F5F5),
+    textSub = Color(0xFFB4B4B4),
+    text2 = Color(0xFFD7D7D7),
+    bubble = Color(0xFF424242),
+    primary = Color(0xFFF5F5F5),
+    onPrimary = Color(0xFF212121),
+    accent = Color(0xFF10A37F),
+    accentText = Color(0xFF61D7B0),
+    accentSoft = Color(0xFF173C32),
+    accentBorder = Color(0xFF2A6B58),
     danger = Color(0xFFFF8A7A),
     dangerSoft = Color(0xFF3A1B18),
     dangerBorder = Color(0xFF5C2A24),
-    money = Color(0xFFFFB59A),
-    moneySoft = Color(0xFF3A2219),
-    moneyBorder = Color(0xFF5A3324),
-    secure = Color(0xFFECEEF2),
-    secureSoft = Color(0xFF1F232A),
-    secureBorder = Color(0xFF2A2F37),
-    success = Color(0xFFECEEF2),
-    sunken = Color(0xFF1F232A),
-    chip = Color(0xFF1E2228),
-    segmentBg = Color(0xFF22262D),
-    segmentOn = Color(0xFF353B45),
-    switchOff = Color(0xFF3A404A),
-    radioOff = Color(0xFF5C636E),
+    money = Color(0xFF61D7B0),
+    moneySoft = Color(0xFF173C32),
+    moneyBorder = Color(0xFF2A6B58),
+    secure = Color(0xFFF5F5F5),
+    secureSoft = Color(0xFF2F2F2F),
+    secureBorder = Color(0xFF424242),
+    success = Color(0xFFF5F5F5),
+    sunken = Color(0xFF2A2A2A),
+    chip = Color(0xFF2A2A2A),
+    segmentBg = Color(0xFF2A2A2A),
+    segmentOn = Color(0xFF454545),
+    switchOff = Color(0xFF4A4A4A),
+    radioOff = Color(0xFF777777),
     scrim = Color(0x8C000000),
-    glow = Color(0xFFE4572E),
-    agentDot = Color(0xFFE4572E),
-    liveBg = Color(0xFF3A2219),
-    liveBorder = Color(0xFF5A3324),
-    liveText = Color(0xFFFFB59A),
-    memory = Color(0xFF9BA3AF),
-    memorySoft = Color(0xFF22262D),
-    memoryText = Color(0xFFECEEF2),
-    guessBg = Color(0xFF2A201C),
+    glow = Color(0xFF10A37F),
+    agentDot = Color(0xFF10A37F),
+    liveBg = Color(0xFF173C32),
+    liveBorder = Color(0xFF2A6B58),
+    liveText = Color(0xFF61D7B0),
+    memory = Color(0xFFB4B4B4),
+    memorySoft = Color(0xFF333333),
+    memoryText = Color(0xFFF5F5F5),
+    guessBg = Color(0xFF263B35),
 )
 
 val LocalPu = staticCompositionLocalOf { LightPu }
@@ -170,25 +167,11 @@ val LocalPu = staticCompositionLocalOf { LightPu }
 val pu: PuColors
     @Composable get() = LocalPu.current
 
-private val fontProvider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = R.array.com_google_android_gms_fonts_certs,
-)
+/** System typography keeps the interface close to the mobile ChatGPT visual language and avoids runtime font downloads. */
+val PlexSans = FontFamily.Default
 
-/** IBM Plex Sans KR, downloaded on demand; text falls back to the system sans-serif until (or unless) it loads. */
-val PlexSans = FontFamily(
-    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
-        Font(GoogleFont("IBM Plex Sans KR"), fontProvider, w)
-    },
-)
-
-/** IBM Plex Mono for times, distances and counts. */
-val PlexMono = FontFamily(
-    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { w ->
-        Font(GoogleFont("IBM Plex Mono"), fontProvider, w)
-    },
-)
+/** System monospace for times, distances and counts. */
+val PlexMono = FontFamily.Monospace
 
 /** Tabular figures, as the boards' `.mono` class. */
 val MonoStyle = TextStyle(fontFamily = PlexMono, fontFeatureSettings = "tnum")

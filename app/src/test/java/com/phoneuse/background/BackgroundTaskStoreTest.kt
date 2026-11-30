@@ -39,5 +39,10 @@ class BackgroundTaskStoreTest {
         assertEquals(BackgroundTaskStatus.CANCELLED, reloaded.get(uiTask.id)?.status)
         reloaded.resume(headless.id)
         assertEquals(BackgroundTaskStatus.QUEUED, reloaded.get(headless.id)?.status)
+
+        val delayed = reloaded.enqueue("Later", "Run later", TaskExecutionMode.HEADLESS, delayMinutes = 10)
+        assertEquals(delayed.nextRunAtMs, reloaded.nextScheduledRunAtMs())
+        reloaded.pause(headless.id)
+        assertNull(reloaded.nextRunnable(isScreenUnlocked = true))
     }
 }

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.phoneuse.agent.AnswerLength
 import com.phoneuse.agent.Personalization
+import com.phoneuse.model.RateLimits
 import com.phoneuse.security.KeystoreSecretBox
 import com.phoneuse.security.SecretBox
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,9 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, COMPATIBLE }
 
 enum class ReasoningEffort { LOW, MEDIUM, HIGH }
+
+/** Selectable operational behavior of the agent; CUSTOM keeps the individual model switches unchanged. */
+enum class OperationMode { FAST, BALANCED, ADVANCED, MULTIAGENT, DEVELOPMENT, AUTONOMOUS, CUSTOM }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -78,10 +82,16 @@ class SettingsStore internal constructor(
 
     /** The chosen model of the chosen provider (each provider keeps its own, see [ModelProviders]). */
     val model: Flow<String> = store.data.map { ModelProviders.chosenModel(it, modeOf(it)) }
+
+    /** The configured model for an arbitrary provider, used by specialist agents with provider overrides. */
+    fun modelFor(mode: AuthMode): Flow<String> = store.data.map { ModelProviders.chosenModel(it, mode) }
     /** Fast mode (priority tier); on until the user turns it off. */
     val fastMode: Flow<Boolean> = store.data.map { it[FAST_MODE] ?: DEFAULT_FAST_MODE }
     val reasoningEffort: Flow<ReasoningEffort> = store.data.map { prefs ->
         prefs[REASONING]?.let { s -> ReasoningEffort.entries.firstOrNull { it.name == s } } ?: ReasoningEffort.MEDIUM
+    }
+    val operationMode: Flow<OperationMode> = store.data.map { prefs ->
+        prefs[OPERATION_MODE]?.let { s -> OperationMode.entries.firstOrNull { it.name == s } } ?: OperationMode.BALANCED
     }
 
     /** The model-hosted web search tool; on by default. */
@@ -95,6 +105,124 @@ class SettingsStore internal constructor(
      * to [HELPER_MODEL] while it keeps every decision; on by default.
      */
     val helperModel: Flow<Boolean> = store.data.map { it[HELPER] ?: true }
+
+    /** Autonomy depth: 1 supervised/short, 2 balanced, 3 prolonged. Affects step budget, not safety gates. */
+    val autonomyLevel: Flow<Int> = store.data.map { it[AUTONOMY_LEVEL] ?: 2 }
+
+    suspend fun setAutonomyLevel(level: Int) {
+        store.edit { it[AUTONOMY_LEVEL] = level.coerceIn(1, 3) }
+    }
+
+    /** Global cap for tool schemas sent in one model call; provider/model-specific overrides are stored below. */
+    val maxToolsPerModel: Flow<Int> = store.data.map { it[MAX_TOOLS_PER_MODEL] ?: 128 }
+
+    /** Effective provider/model-specific tool cap; compatible OpenAI endpoints are hard-capped at 128. */
+    suspend fun effectiveToolLimit(mode: AuthMode, model: String): Int {
+        val prefs = store.data.first()
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        val modelKey = intPreferencesKey("tool_limit_${mode.name}_$cleanModel")
+        val providerKey = intPreferencesKey("tool_limit_${mode.name}")
+        val configured = prefs[modelKey] ?: prefs[providerKey] ?: prefs[MAX_TOOLS_PER_MODEL] ?: 128
+        val bounded = configured.coerceIn(16, 512)
+        return if (mode == AuthMode.COMPATIBLE) bounded.coerceAtMost(128) else bounded
+    }
+
+    suspend fun setToolLimit(mode: AuthMode, model: String, limit: Int?) {
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        val key = intPreferencesKey("tool_limit_${mode.name}_$cleanModel")
+        store.edit { prefs ->
+            if (limit == null) prefs.remove(key) else prefs[key] = limit.coerceIn(16, 512)
+        }
+    }
+
+    suspend fun setMaxToolsPerModel(v: Int) {
+        store.edit { it[MAX_TOOLS_PER_MODEL] = v.coerceIn(16, 512) }
+    }
+
+
+    /** Economy mode: stricter local token budgeting/compaction for free or tightly rate-limited APIs. */
+    val economyMode: Flow<Boolean> = store.data.map { it[ECONOMY_MODE] ?: false }
+
+    /** Interface language preference: auto, pt or en. */
+    val appLanguage: Flow<String> = store.data.map { it[APP_LANGUAGE] ?: "auto" }
+
+    suspend fun setAppLanguage(language: String) {
+        store.edit { it[APP_LANGUAGE] = if (language in setOf("pt", "en")) language else "auto" }
+    }
+
+    suspend fun setEconomyMode(enabled: Boolean) {
+        store.edit { it[ECONOMY_MODE] = enabled }
+    }
+
+    private fun rateKey(kind: String, mode: AuthMode, model: String): androidx.datastore.preferences.core.Preferences.Key<Int> {
+        val cleanModel = model.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        return intPreferencesKey("rate_${kind}_${mode.name}_$cleanModel")
+    }
+
+    /**
+     * Effective shared rate budget for a provider/model. Explicit per-model values win over provider defaults;
+     * zero means unlimited. Groq-compatible qwen endpoints default to the user's observed free-tier 7,000 ITPM.
+     */
+    suspend fun effectiveRateLimits(mode: AuthMode, model: String): RateLimits {
+        val prefs = store.data.first()
+        fun read(kind: String): Int {
+            val modelValue = prefs[rateKey(kind, mode, model)]
+            if (modelValue != null) return modelValue.coerceAtLeast(0)
+            val providerValue = prefs[intPreferencesKey("rate_${kind}_${mode.name}")]
+            if (providerValue != null) return providerValue.coerceAtLeast(0)
+            return 0
+        }
+        var limits = RateLimits(read("itpm"), read("tpm"), read("rpm"), read("rpd"))
+        val groqLike = mode == AuthMode.COMPATIBLE &&
+            ((compatibleBaseUrl.first().contains("groq", ignoreCase = true)) || model.startsWith("qwen/", ignoreCase = true))
+        if (groqLike) {
+            limits = RateLimits(
+                inputTokensPerMinute = limits.inputTokensPerMinute.takeIf { it > 0 } ?: 7_000,
+                totalTokensPerMinute = limits.totalTokensPerMinute.takeIf { it > 0 } ?: 7_000,
+                requestsPerMinute = limits.requestsPerMinute.takeIf { it > 0 } ?: 30,
+                requestsPerDay = limits.requestsPerDay.takeIf { it > 0 } ?: 14_400,
+            )
+        } else if (prefs[ECONOMY_MODE] == true && mode == AuthMode.COMPATIBLE) {
+            limits = RateLimits(
+                inputTokensPerMinute = limits.inputTokensPerMinute.takeIf { it > 0 } ?: 6_000,
+                totalTokensPerMinute = limits.totalTokensPerMinute.takeIf { it > 0 } ?: 6_000,
+                requestsPerMinute = limits.requestsPerMinute.takeIf { it > 0 } ?: 20,
+                requestsPerDay = limits.requestsPerDay.takeIf { it > 0 } ?: 5_000,
+            )
+        }
+        return limits
+    }
+
+    /** Saves one rate budget dimension for [mode]/[model]; kinds: itpm, tpm, rpm, rpd. Null restores auto/default. */
+    suspend fun setRateLimit(mode: AuthMode, model: String, kind: String, value: Int?) {
+        require(kind in setOf("itpm", "tpm", "rpm", "rpd"))
+        val key = rateKey(kind, mode, model)
+        store.edit { prefs ->
+            if (value == null) prefs.remove(key) else prefs[key] = value.coerceAtLeast(0)
+        }
+    }
+
+    /** Manual feature switches in the chat side panel; automatic mode uses dynamic relevance instead of hard disables. */
+    val featureManualMode: Flow<Boolean> = store.data.map { it[FEATURE_MANUAL_MODE] ?: false }
+
+    suspend fun setFeatureManualMode(enabled: Boolean) {
+        store.edit { it[FEATURE_MANUAL_MODE] = enabled }
+    }
+
+    val disabledFeatureGroups: Flow<Set<String>> = store.data.map { prefs ->
+        prefs[DISABLED_FEATURE_GROUPS].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    suspend fun setFeatureGroupDisabled(group: String, disabled: Boolean) {
+        store.edit { prefs ->
+            val cur = prefs[DISABLED_FEATURE_GROUPS].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (disabled) cur += group else cur -= group
+            prefs[DISABLED_FEATURE_GROUPS] = cur.sorted().joinToString(",")
+        }
+    }
+
+    /** Opt-in cross-provider fallback for failures before any output. Off by default for provider/data routing consent. */
+    val modelFallback: Flow<Boolean> = store.data.map { it[MODEL_FALLBACK] ?: false }
 
     /** The model a routine run should use. */
     val routineModel: Flow<String> = store.data.map { prefs ->
@@ -316,6 +444,10 @@ class SettingsStore internal constructor(
         store.edit { it[HELPER] = v }
     }
 
+    suspend fun setModelFallback(v: Boolean) {
+        store.edit { it[MODEL_FALLBACK] = v }
+    }
+
     /** Whether the one-time notice about notification analysis was shown. */
     val understandNoticeShown: Flow<Boolean> = store.data.map { it[UNDERSTAND_NOTICE] ?: false }
 
@@ -350,6 +482,10 @@ class SettingsStore internal constructor(
 
     suspend fun setThemeMode(v: ThemeMode) {
         store.edit { it[THEME] = v.name }
+    }
+
+    suspend fun setOperationMode(v: OperationMode) {
+        store.edit { it[OPERATION_MODE] = v.name }
     }
 
     suspend fun setRetentionDays(v: Int) {
@@ -445,10 +581,18 @@ class SettingsStore internal constructor(
         private val COMPATIBLE_BASE_URL = stringPreferencesKey("compatible_base_url")
         private val FAST_MODE = booleanPreferencesKey("fast_mode")
         private val REASONING = stringPreferencesKey("reasoning_effort")
+        private val OPERATION_MODE = stringPreferencesKey("operation_mode")
         private val THEME = stringPreferencesKey("theme_mode")
         private val WEB_SEARCH = booleanPreferencesKey("web_search")
         private val ROUTINE_LIGHT = booleanPreferencesKey("routine_light_model")
         private val HELPER = booleanPreferencesKey("helper_model")
+        private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
+        private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
+        private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
+        private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
+        private val APP_LANGUAGE = stringPreferencesKey("app_language")
+        private val FEATURE_MANUAL_MODE = booleanPreferencesKey("feature_manual_mode")
+        private val DISABLED_FEATURE_GROUPS = stringPreferencesKey("disabled_feature_groups")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")
         private val AUTO_REMEMBER = booleanPreferencesKey("auto_remember")
         private val CALL_NAME = stringPreferencesKey("call_name")

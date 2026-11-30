@@ -50,7 +50,10 @@ sealed interface ModelBackend {
  * The provider and sign-in these settings choose, or null when it has nothing configured (signed out, no key).
  * [planAuth] is the caller's one plan sign-in.
  */
-internal suspend fun SettingsStore.chosenBackend(planAuth: ModelAuth): ModelBackend? = when (val mode = authMode.first()) {
+internal suspend fun SettingsStore.chosenBackend(planAuth: ModelAuth): ModelBackend? = backendFor(authMode.first(), planAuth)
+
+/** Builds the backend for an explicit provider, letting specialist agents use providers other than the active one. */
+internal suspend fun SettingsStore.backendFor(mode: AuthMode, planAuth: ModelAuth): ModelBackend? = when (mode) {
     AuthMode.CHATGPT -> if (SettingsPlanStore(this).load() != null) ModelBackend.OpenAi(mode, planAuth, lightModel.first()) else null
     AuthMode.API_KEY -> apiKey.first().takeIf { it.isNotBlank() }?.let { ModelBackend.OpenAi(mode, ApiKeyAuth(it), lightModel.first()) }
     AuthMode.CLAUDE -> providerKey(mode).first().takeIf { it.isNotBlank() }?.let { ModelBackend.Claude(it, lightModel.first()) }
@@ -58,7 +61,7 @@ internal suspend fun SettingsStore.chosenBackend(planAuth: ModelAuth): ModelBack
         ModelBackend.Chat(mode, ModelProviders.endpoint(mode)!!, key)
     }
     // A local server may take no key; a server and a model are what it needs.
-    AuthMode.COMPATIBLE -> compatibleBaseUrl.first().takeIf { it.isNotBlank() && model.first().isNotBlank() }?.let { base ->
+    AuthMode.COMPATIBLE -> compatibleBaseUrl.first().takeIf { it.isNotBlank() && modelFor(mode).first().isNotBlank() }?.let { base ->
         ModelBackend.Chat(mode, ModelProviders.compatibleEndpoint(base), providerKey(mode).first())
     }
 }

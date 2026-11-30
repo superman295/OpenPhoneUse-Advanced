@@ -41,6 +41,10 @@ class BackgroundTaskStore(
         projectId: String? = null,
         maxDurationMinutes: Int = 30,
         maxTokenBudget: Int = 120_000,
+        priority: Int = 0,
+        dependsOn: List<String> = emptyList(),
+        recurrenceMinutes: Int = 0,
+        delayMinutes: Int = 0,
     ): BackgroundTaskRecord = mutex.withLock {
         ensureLoadedLocked()
         val ts = now()
@@ -53,6 +57,10 @@ class BackgroundTaskStore(
             status = BackgroundTaskStatus.QUEUED,
             maxDurationMinutes = maxDurationMinutes.coerceIn(1, 240),
             maxTokenBudget = maxTokenBudget.coerceIn(10_000, 2_000_000),
+            priority = priority.coerceIn(-100, 100),
+            dependsOn = dependsOn.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10),
+            recurrenceMinutes = recurrenceMinutes.coerceIn(0, 7 * 24 * 60),
+            nextRunAtMs = if (delayMinutes > 0) ts + delayMinutes.coerceAtMost(7 * 24 * 60) * 60_000L else 0L,
             createdAtMs = ts,
             updatedAtMs = ts,
         )
@@ -68,8 +76,11 @@ class BackgroundTaskStore(
 
     suspend fun nextRunnable(isScreenUnlocked: Boolean): BackgroundTaskRecord? = mutex.withLock {
         ensureLoadedLocked()
-        _tasks.value.lastOrNull { t ->
-            when (t.status) {
+        val nowMs = now()
+        _tasks.value.filter { t ->
+            val timingReady = t.nextRunAtMs == 0L || t.nextRunAtMs <= nowMs
+            val depsReady = t.dependsOn.all { dep -> _tasks.value.firstOrNull { it.id == dep }?.status == BackgroundTaskStatus.COMPLETED }
+            timingReady && depsReady && when (t.status) {
                 BackgroundTaskStatus.QUEUED ->
                     t.executionMode == TaskExecutionMode.HEADLESS || isScreenUnlocked
                 BackgroundTaskStatus.WAITING_SCREEN_UNLOCK ->
@@ -77,7 +88,20 @@ class BackgroundTaskStore(
                 BackgroundTaskStatus.WAITING_NETWORK -> true
                 else -> false
             }
-        }
+        }.sortedWith(compareByDescending<BackgroundTaskRecord> { it.priority }.thenBy { it.createdAtMs }).firstOrNull()
+    }
+
+    /** Earliest future run time among queue states that should wake again; null when no timed wake is needed. */
+    suspend fun nextScheduledRunAtMs(): Long? = mutex.withLock {
+        ensureLoadedLocked()
+        val nowMs = now()
+        _tasks.value.filter { t ->
+            t.nextRunAtMs > nowMs && t.status in setOf(
+                BackgroundTaskStatus.QUEUED,
+                BackgroundTaskStatus.WAITING_NETWORK,
+                BackgroundTaskStatus.WAITING_SCREEN_UNLOCK,
+            )
+        }.minOfOrNull { it.nextRunAtMs }
     }
 
     suspend fun update(taskId: String, transform: (BackgroundTaskRecord) -> BackgroundTaskRecord): BackgroundTaskRecord? = mutex.withLock {
@@ -155,6 +179,29 @@ class BackgroundTaskStore(
         }
         if (recovered > 0) saveLocked()
         recovered
+    }
+
+    /** Queues the next occurrence after a completed recurring task, preserving a completed history row. */
+    suspend fun scheduleNextRecurrence(completed: BackgroundTaskRecord): BackgroundTaskRecord? = mutex.withLock {
+        ensureLoadedLocked()
+        if (completed.recurrenceMinutes <= 0) return@withLock null
+        val ts = now()
+        val next = completed.copy(
+            id = "bg_" + UUID.randomUUID().toString().take(8),
+            status = BackgroundTaskStatus.QUEUED,
+            progressPercent = 0,
+            tokensUsed = 0,
+            retryCount = 0,
+            checkpoints = emptyList(),
+            lastError = null,
+            resultSummary = null,
+            nextRunAtMs = ts + completed.recurrenceMinutes * 60_000L,
+            createdAtMs = ts,
+            updatedAtMs = ts,
+        )
+        _tasks.value = (listOf(next) + _tasks.value).take(200)
+        saveLocked()
+        next
     }
 
     private fun ensureLoadedLocked() {

@@ -82,4 +82,38 @@ class AdvancedFileToolsTest {
         assertTrue(analysis.buildSystems.contains("Minecraft Bedrock Add-on"))
         assertEquals(1, analysis.languages["JavaScript"])
     }
+
+    @Test
+    fun symlinkEscapeIsNotIndexedOrArchived() {
+        val root = temp.newFolder("workspace_symlink")
+        val outside = temp.newFolder("outside")
+        File(outside, "secret.txt").writeText("outside secret")
+        val link = File(root, "linked-outside")
+        java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+        val tools = AdvancedFileTools(root)
+
+        val grep = tools.grepContent("outside secret")
+        assertTrue(grep.startsWith("no matches"))
+
+        val error = runCatching { tools.zipFiles(listOf("."), "out.zip") }.exceptionOrNull()
+        assertTrue(error is FileToolException)
+    }
+
+    @Test
+    fun backupIdsAreUniqueAndOversizedExactEditsAreRejected() {
+        val root = temp.newFolder("workspace_backup")
+        var clock = 1_000L
+        val tools = AdvancedFileTools(root, now = { clock })
+        tools.writeFile("a.txt", "one", createBackup = false)
+        tools.writeFile("a.txt", "two", createBackup = true)
+        tools.writeFile("a.txt", "three", createBackup = true)
+        assertEquals(2, tools.listBackups().size)
+
+        val big = File(root, "big.txt")
+        big.writeBytes(ByteArray(2 * 1024 * 1024 + 1) { 'a'.code.toByte() })
+        val error = runCatching { tools.editFile("big.txt", "a", "b") }.exceptionOrNull()
+        assertTrue(error is FileToolException)
+        assertTrue(error!!.message!!.contains("too large"))
+    }
+
 }

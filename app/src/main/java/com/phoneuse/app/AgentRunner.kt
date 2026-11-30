@@ -419,9 +419,12 @@ class AgentRunner(
             val firstId = conversationId ?: chats.createConversation(Attachment.title(text, attachments, TITLE_CHARS))
             st.conversation = firstId
             _activeConversation.value = firstId
+            val simpleConversation = attachments.isEmpty() && com.phoneuse.agent.ToolSelection.simpleConversation(text)
+            val economyMode = settings.economyMode.first()
             // One image budget per request: this message's photos first, then the newest earlier ones
-            // (re-read from app storage).
-            val budget = ImageBudget()
+            // (re-read from app storage). Economy mode sends less image/history context, while TokenBudget can
+            // still recover omitted older material from persisted conversations when needed.
+            val budget = ImageBudget(if (economyMode) ImageBudget.ECONOMY_MAX_CHARS else ImageBudget.MAX_CHARS)
             val message = withContext(Dispatchers.IO) {
                 HistoryBuilder.userItem(text, attachments, withContent = true, loadImage = budget.load(attachmentStore::loadImage))
             }
@@ -430,7 +433,11 @@ class AgentRunner(
                 emptyList()
             } else {
                 withContext(Dispatchers.IO) {
-                    HistoryBuilder.build(chats.messages(firstId).first(), loadImage = budget.load(attachmentStore::loadImage))
+                    HistoryBuilder.build(
+                        chats.messages(firstId).first(),
+                        maxChars = if (simpleConversation) 2_000 else if (economyMode) 12_000 else 24_000,
+                        loadImage = budget.load(attachmentStore::loadImage),
+                    )
                 }
             }
             // A conversation deleted meanwhile (retention, another screen): the run moves to a new one.
@@ -450,13 +457,18 @@ class AgentRunner(
                 return
             }
             // Memory for this message: the prompt's "기억" block, and the chips of the ones that match it.
-            val memoryOn = settings.memoryEnabled.first()
+            val memoryOn = settings.memoryEnabled.first() && !simpleConversation
             val policy = RunMemoryPolicy.of(memoryOn, settings.autoRemember.first(), source)
             st.tipsOn = policy.appTips
             val chosen = if (policy.inject) {
                 try {
                     // A secret saved before the memory filter existed never reaches the model.
-                    MemoryRanker.top(text, memories.candidates(text).filter { com.phoneuse.memory.MemorySecrets.refusal(it.text) == null })
+                    MemoryRanker.top(
+                        text,
+                        memories.candidates(text).filter { com.phoneuse.memory.MemorySecrets.refusal(it.text) == null },
+                        n = if (economyMode) 6 else 12,
+                        budgetChars = if (economyMode) 800 else 2_000,
+                    )
                 } catch (e: Exception) {
                     Log.e(TAG, "reading memories failed", e)
                     emptyList()
@@ -466,12 +478,64 @@ class AgentRunner(
             }
             st.usedMemories = chosen.filter { it.score > 0 }.map { MemoryRef(it.memory.id, it.memory.text) }
             val personalization = settings.personalization.first()
+            val operationMode = settings.operationMode.first()
+            val configuredEffort = settings.reasoningEffort.first()
+            val effectiveEffort = when (operationMode) {
+                OperationMode.FAST -> com.phoneuse.app.ReasoningEffort.LOW
+                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS ->
+                    if (configuredEffort == com.phoneuse.app.ReasoningEffort.LOW) com.phoneuse.app.ReasoningEffort.MEDIUM else configuredEffort
+                OperationMode.BALANCED, OperationMode.CUSTOM -> configuredEffort
+            }
+            val configuredWebSearch = when (operationMode) {
+                OperationMode.FAST -> false
+                OperationMode.DEVELOPMENT, OperationMode.MULTIAGENT, OperationMode.ADVANCED -> true
+                else -> settings.webSearch.first()
+            }
+            val effectiveWebSearch = configuredWebSearch && !simpleConversation
+            val effectiveFast = when (operationMode) {
+                OperationMode.FAST -> true
+                OperationMode.AUTONOMOUS -> false
+                else -> settings.fastMode.first()
+            }
+            val baseMaxSteps = when (operationMode) {
+                OperationMode.FAST -> 45
+                OperationMode.BALANCED, OperationMode.CUSTOM -> 150
+                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT -> 220
+                OperationMode.AUTONOMOUS -> 260
+            }
+            val autonomyLevel = settings.autonomyLevel.first().coerceIn(1, 3)
+            val maxSteps = when (autonomyLevel) {
+                1 -> (baseMaxSteps * 0.65).toInt().coerceAtLeast(25)
+                3 -> (baseMaxSteps * 1.35).toInt().coerceAtMost(350)
+                else -> baseMaxSteps
+            }
             // The instructions stay the same from message to message (prompt cache); the matching memories
             // go in a developer message just before this one.
             // Built from settings only (not from where the message came from): a card run's instructions and
             // tools match a typed run's, and remember is refused there instead. Toggling memory, web search
             // or a connector failing still changes them, and costs that message its cache hit.
-            val instructions = AgentPrompt.build(personalization, policy.inject, policy.offerRemember, settings.webSearch.first())
+            val baseInstructions = if (simpleConversation) {
+                AgentPrompt.buildConversational(personalization)
+            } else {
+                AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
+            }
+            val modeInstructions = when (operationMode) {
+                OperationMode.FAST -> "Operational mode FAST: prefer direct answers, minimal tool use, low cost, and stop early when the result is sufficiently verified."
+                OperationMode.BALANCED -> "Operational mode BALANCED: combine speed and verification proportionally to task risk."
+                OperationMode.ADVANCED -> "Operational mode ADVANCED: plan before acting, critique your own intermediate decisions, independently verify important results, and revise the plan after errors."
+                OperationMode.MULTIAGENT -> "Operational mode MULTIAGENT: decompose independent work, use agent_delegate for suitable specialist subtasks, compare specialist results, and prevent file/UI conflicts."
+                OperationMode.DEVELOPMENT -> "Operational mode DEVELOPMENT: inspect the project, plan implementation, edit real files, run builds/tests when available, analyze failures, iterate within limits, and report only verified outcomes."
+                OperationMode.AUTONOMOUS -> "Operational mode AUTONOMOUS: use durable background tasks/checkpoints for long work, separate headless work from UI-dependent work, recover from failures honestly, and never claim completion without verification."
+                OperationMode.CUSTOM -> "Operational mode CUSTOM: respect the user's manually selected model, effort, helper, web-search, and agent configuration."
+            }
+            val economyInstructions = if (economyMode) {
+                "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
+            } else ""
+            val instructions = if (simpleConversation) {
+                baseInstructions + economyInstructions
+            } else {
+                baseInstructions + "\n\n# Operational mode\n" + modeInstructions + economyInstructions
+            }
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
             st.runTitle = title
@@ -479,7 +543,7 @@ class AgentRunner(
             val queue = SteeringQueue()
             // Tools of connected services; a connector that fails is skipped, never the whole run.
             val connectorTools = try {
-                connectors?.forRun()
+                connectors?.forRun(text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -489,29 +553,55 @@ class AgentRunner(
             val options = ModelOptions(
                 // Routines use the light model when "루틴은 가벼운 모델로" is on.
                 if (source == Source.ROUTINE) settings.routineModel.first() else settings.model.first(),
-                settings.fastMode.first(),
-                settings.reasoningEffort.first().name.lowercase(),
-                webSearch = settings.webSearch.first(),
+                effectiveFast,
+                effectiveEffort.name.lowercase(),
+                webSearch = effectiveWebSearch,
                 promptCacheKey = "phoneuse-conversation-$id",
-                verbosity = personalization.length.verbosity,
+                verbosity = if (economyMode || simpleConversation) "low" else personalization.length.verbosity,
             )
-            val model = backend.client(options, http)
+            suspend fun budgeted(mode: com.phoneuse.app.AuthMode, modelName: String, client: com.phoneuse.model.ModelClient): com.phoneuse.model.ModelClient {
+                val key = mode.name + "/" + modelName
+                return com.phoneuse.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client)
+            }
+            val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
+            val model = if (!settings.modelFallback.first()) {
+                primaryModel
+            } else {
+                val fallbackClients = com.phoneuse.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
+                    runCatching {
+                        settings.backendFor(mode, planAuth)?.client(
+                            options.copy(
+                                model = settings.modelFor(mode).first(),
+                                fast = effectiveFast && ModelProviders.supportsFast(mode),
+                                webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                                promptCacheKey = null,
+                            ),
+                            http,
+                        )?.let { budgeted(mode, settings.modelFor(mode).first(), it) }
+                    }.getOrNull()
+                }
+                com.phoneuse.model.FallbackModelClient(primaryModel, fallbackClients)
+            }
             // The fast helper (delegate): the provider's light model at low effort, unless the run already uses it
             // (a provider without a light model has no helper).
             val light = backend.lightModel
             val helperModel = if (settings.helperModel.first() && light != null && options.model != light) {
-                backend.client(
-                    options.copy(
-                        model = light, effort = "low", webSearch = false,
-                        promptCacheKey = options.promptCacheKey?.let { "$it-helper" }, verbosity = null,
+                budgeted(
+                    backend.mode,
+                    light,
+                    backend.client(
+                        options.copy(
+                            model = light, effort = "low", webSearch = false,
+                            promptCacheKey = options.promptCacheKey?.let { "$it-helper" }, verbosity = null,
+                        ),
+                        http,
                     ),
-                    http,
                 )
             } else {
                 null
             }
             // photos_look's sub-call: same sign-in and usage, but no hosted web search (an image must not start one).
-            val vision = backend.client(options.copy(webSearch = false, promptCacheKey = null), http)
+            val vision = budgeted(backend.mode, options.model, backend.client(options.copy(webSearch = false, promptCacheKey = null), http))
             // An earlier run here read text the user did not write; the history may carry it.
             val historyTainted = source.historyTainted(
                 source.usesHistory() && try {
@@ -523,6 +613,9 @@ class AgentRunner(
                     true
                 },
             )
+            val providerToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
+            val configuredToolLimit = if (economyMode) minOf(providerToolLimit, 64) else providerToolLimit
+            val disabledFeatures = if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()
             val loop = AgentLoop(
                 model,
                 ToolExecutor(
@@ -561,14 +654,132 @@ class AgentRunner(
                         com.phoneuse.agent.ToolRegistry.modules(deps) + listOf(
                             com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine),
-                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts")),
+                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
+                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
+                            com.phoneuse.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
+                            com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                            com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
+                                            com.phoneuse.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
+                                                com.phoneuse.app.AuthMode.entries.mapNotNull { mode ->
+                                                    runCatching {
+                                                        settings.backendFor(mode, planAuth)?.client(
+                                                            com.phoneuse.model.ModelOptions(
+                                                                model = settings.modelFor(mode).first(),
+                                                                fast = false,
+                                                                effort = "low",
+                                                                webSearch = false,
+                                                                promptCacheKey = null,
+                                                            ),
+                                                            http,
+                                                        )?.let { client ->
+                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
+                                                        }
+                                                    }.getOrNull()
+                                                }
+                                            },
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
-                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory),
+                            run {
+                                val specialistExecutor = com.phoneuse.agent.SpecialistAgentExecutor(
+                                    modelFactory = { profile, complexity ->
+                                        val targetBackend = if (profile.providerOverride.isBlank()) {
+                                            backend
+                                        } else {
+                                            val mode = runCatching { AuthMode.valueOf(profile.providerOverride.trim().uppercase()) }.getOrNull()
+                                                ?: throw IllegalStateException("unknown provider override: ${profile.providerOverride}")
+                                            settings.backendFor(mode, planAuth)
+                                                ?: throw IllegalStateException("provider ${mode.name} is not configured")
+                                        }
+                                        val defaultModel = if (targetBackend.mode == backend.mode) {
+                                            options.model
+                                        } else {
+                                            settings.modelFor(targetBackend.mode).first()
+                                        }
+                                        budgeted(
+                                            targetBackend.mode,
+                                            profile.modelOverride.ifBlank { defaultModel },
+                                            targetBackend.client(
+                                                options.copy(
+                                                    model = profile.modelOverride.ifBlank { defaultModel },
+                                                    fast = complexity <= 3 && options.fast && ModelProviders.supportsFast(targetBackend.mode),
+                                                    effort = when {
+                                                        complexity >= 7 -> "high"
+                                                        complexity >= 4 -> if (options.effort == "low") "medium" else options.effort
+                                                        else -> "low"
+                                                    },
+                                                    webSearch = options.webSearch &&
+                                                        profile.role == com.phoneuse.multiagent.AgentRole.RESEARCHER &&
+                                                        ModelProviders.supportsWebSearch(targetBackend.mode),
+                                                    promptCacheKey = null,
+                                                ),
+                                                http,
+                                            ),
+                                        )
+                                    },
+                                    moduleFactory = {
+                                        listOf(
+                                            deps.screen,
+                                            com.phoneuse.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
+                                            com.phoneuse.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                                            com.phoneuse.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
+                                            com.phoneuse.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
+                                            com.phoneuse.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.LocalApiModule(deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
+                                            com.phoneuse.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
+                                                com.phoneuse.app.AuthMode.entries.mapNotNull { mode ->
+                                                    runCatching {
+                                                        settings.backendFor(mode, planAuth)?.client(
+                                                            com.phoneuse.model.ModelOptions(
+                                                                model = settings.modelFor(mode).first(),
+                                                                fast = false,
+                                                                effort = "low",
+                                                                webSearch = false,
+                                                                promptCacheKey = null,
+                                                            ),
+                                                            http,
+                                                        )?.let { client ->
+                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
+                                                        }
+                                                    }.getOrNull()
+                                                }
+                                            },
+                                            com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
+                                            com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
+                                        )
+                                    },
+                                    coordinator = AppGraph.multiAgent,
+                                    audit = AppGraph.audit,
+                                    maxToolsPerModel = configuredToolLimit,
+                                    disabledFeatureGroups = disabledFeatures,
+                                )
+                                com.phoneuse.agent.MultiAgentAndMemoryModule(
+                                    AppGraph.multiAgent,
+                                    AppGraph.scopedMemory,
+                                    delegateExecutor = { requests -> specialistExecutor.run(requests) },
+                                    gate = deps.confirming,
+                                )
+                            },
                         )
                     },
+                    maxOfferedTools = configuredToolLimit,
+                    disabledFeatureGroups = disabledFeatures,
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).
@@ -576,6 +787,7 @@ class AgentRunner(
                     st.runExecutor = it
                 },
                 queue,
+                maxSteps = maxSteps,
                 instructions = instructions,
                 onTimings = { Log.i(TAG, "timing ${it.format()}") },
                 helperModel = helperModel,

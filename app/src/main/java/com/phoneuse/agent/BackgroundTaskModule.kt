@@ -34,6 +34,10 @@ internal class BackgroundTaskModule(
                         projectId = args.str("project_id"),
                         maxDurationMinutes = args.int("max_duration_min") ?: 30,
                         maxTokenBudget = args.int("max_tokens") ?: 120_000,
+                        priority = args.int("priority") ?: 0,
+                        dependsOn = args.str("depends_on")?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+                        recurrenceMinutes = args.int("recurrence_minutes") ?: 0,
+                        delayMinutes = args.int("delay_minutes") ?: 0,
                     )
                     runCatching { onStartService() }
                     ok("Queued background task ${rec.id} (${rec.executionMode}): ${rec.title}")
@@ -42,7 +46,7 @@ internal class BackgroundTaskModule(
                     val list = store.load()
                     if (list.isEmpty()) ok("Background task queue is empty.")
                     else ok(list.take(25).joinToString("\n") { t ->
-                        "[${t.id}] ${t.status} (${t.executionMode}, ${t.progressPercent}%) ${t.title} — checkpoints=${t.checkpoints.size}${t.lastError?.let { " err=$it" }.orEmpty()}"
+                        "[${t.id}] ${t.status} (${t.executionMode}, ${t.progressPercent}%, priority=${t.priority}) ${t.title} — checkpoints=${t.checkpoints.size}${if (t.recurrenceMinutes > 0) " recurrence=${t.recurrenceMinutes}m" else ""}${t.lastError?.let { " err=$it" }.orEmpty()}"
                     })
                 }
                 "bg_pause" -> {
@@ -93,6 +97,10 @@ internal class BackgroundTaskModule(
                     "project_id" to str("Optional associated project ID."),
                     "max_duration_min" to intProp("Max runtime in minutes (default 30)."),
                     "max_tokens" to intProp("Max token budget (default 120000)."),
+                    "priority" to intProp("Priority -100..100; higher runs first (default 0)."),
+                    "depends_on" to str("Optional comma-separated task ids that must complete first."),
+                    "recurrence_minutes" to intProp("Requeue a copy this many minutes after completion; 0 disables."),
+                    "delay_minutes" to intProp("Wait this many minutes before first execution; 0 means now."),
                     required = listOf("title", "prompt"),
                 ),
             ),

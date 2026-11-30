@@ -50,15 +50,31 @@ class Connectors(
         },
     )
 
-    /** This run's connector tools, or null when none is connected. Servers that do not answer are skipped. */
-    suspend fun forRun(): ConnectorTools? {
+    /**
+     * This run's connector tools. MCP servers are connected lazily: the initial query can wake clearly relevant
+     * servers, while `search_tools` wakes others later; disabled/unreachable servers remain excluded.
+     */
+    suspend fun forRun(initialQuery: String = ""): ConnectorTools? {
         store.load()
         val servers = store.servers.value.filter { it.enabled }
         val googleOn = store.google.value?.connected == true
         if (servers.isEmpty() && !googleOn) return null
-        val mcp = registry.tools(servers) { server, e -> log("MCP ${server.name}: ${e.message}") }
-        if (mcp.isEmpty() && !googleOn) return null
-        return RunTools(mcp, if (googleOn) googleTools else null)
+        val initial = mutableListOf<ExposedTool>()
+        val relevant = relevantServers(servers, initialQuery).take(2)
+        if (relevant.isNotEmpty()) {
+            initial += registry.tools(relevant) { server, e -> log("MCP ${server.name}: ${e.message}") }
+        }
+        if (initial.isEmpty() && !googleOn && relevant.isEmpty() && servers.isEmpty()) return null
+        return RunTools(initial, if (googleOn) googleTools else null, servers)
+    }
+
+    private fun relevantServers(servers: List<McpServer>, query: String): List<McpServer> {
+        val q = query.lowercase()
+        if (q.isBlank()) return emptyList()
+        val generic = listOf("mcp", "connector", "external tool", "server tool", "conector", "ferramenta externa", "ferramentas externas", "servidor mcp").any { it in q }
+        return servers.filter { server ->
+            generic || server.name.lowercase() in q || server.preset?.lowercase()?.let { it in q } == true
+        }
     }
 
     /** Adds a server (by URL, optionally a pasted bearer token) and checks it answers; returns its tool count. */
@@ -198,11 +214,30 @@ class Connectors(
     }
 
     /** One run's view: MCP tools by exposed name, plus the Google tools when connected. */
-    private inner class RunTools(mcp: List<ExposedTool>, private val google: GoogleTools?) : ConnectorTools {
-        private val byName = mcp.associateBy { it.exposedName }
-        override val specs: List<ToolSpec> = mcp.map { it.spec } + google?.specs.orEmpty()
+    private inner class RunTools(
+        initialMcp: List<ExposedTool>,
+        private val google: GoogleTools?,
+        private val servers: List<McpServer>,
+    ) : ConnectorTools {
+        private val loadedMcp = initialMcp.toMutableList()
+        private val byName = initialMcp.associateBy { it.exposedName }.toMutableMap()
+        override val specs: List<ToolSpec> get() = loadedMcp.map { it.spec } + google?.specs.orEmpty()
 
         override fun handles(name: String): Boolean = name in byName || (google != null && name in google.names)
+
+        override suspend fun discover(query: String): List<ToolSpec> {
+            val candidates = relevantServers(servers, query).ifEmpty {
+                // A capability search often names the capability rather than the server. Probe a bounded number of
+                // enabled servers; registry caching makes already-connected servers inexpensive.
+                servers.take(4)
+            }.filter { server -> loadedMcp.none { it.server.id == server.id } }.take(4)
+            if (candidates.isEmpty()) return emptyList()
+            val found = registry.tools(candidates) { server, e -> log("MCP ${server.name}: ${e.message}") }
+            val fresh = found.filter { it.exposedName !in byName }
+            loadedMcp += fresh
+            fresh.forEach { byName[it.exposedName] = it }
+            return fresh.map { it.spec }
+        }
 
         override suspend fun call(name: String, args: JsonObject, gate: UserGate): ToolResult {
             byName[name]?.let { return callMcp(it, args, gate) }
@@ -251,13 +286,13 @@ class Connectors(
             return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body")
         }
 
-        /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1, 10.0.2.2) may use http. */
+        /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1) may use http. */
         fun isAllowedUrl(url: String): Boolean {
             val u = url.trim().toHttpUrlOrNull() ?: return false
             if (u.host.isEmpty() || u.username.isNotEmpty() || u.password.isNotEmpty()) return false
             if (u.isHttps) return true
             val host = u.host.lowercase()
-            return u.scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2")
+            return u.scheme == "http" && (host == "127.0.0.1" || host == "localhost")
         }
     }
 }

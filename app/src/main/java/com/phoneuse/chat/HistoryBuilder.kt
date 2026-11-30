@@ -102,7 +102,10 @@ class ImageBudget(private var remaining: Int = MAX_CHARS) {
     }
 
     companion object {
-        /** About 6 MB of base64 per request. */
+        /** About 6 MB of base64 per request in the normal mode. */
         const val MAX_CHARS = 6_000_000
+
+        /** Economy mode keeps only the most relevant recent image data in a request. */
+        const val ECONOMY_MAX_CHARS = 800_000
     }
 }

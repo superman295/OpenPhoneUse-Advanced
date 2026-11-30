@@ -24,7 +24,7 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
       # SHA-256 of the release signing certificate. See "Releasing" in CONTRIBUTING.md.
-      EXPECTED_CERT: 975d08ddf64b789916a15d1ee5aeb6088a8aa176640f90524e9bd16fa8bec8c6
+      EXPECTED_CERT: a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a
     steps:
       - name: Download the release files
         run: |

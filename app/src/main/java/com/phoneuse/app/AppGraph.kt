@@ -3,6 +3,8 @@ package com.phoneuse.app
 import android.content.Context
 import android.os.Environment
 import com.phoneuse.background.BackgroundTaskStore
+import com.phoneuse.browser.BrowserAutomation
+import com.phoneuse.codeindex.CodeIndexStore
 import com.phoneuse.chat.ChatRepository
 import com.phoneuse.files.AdvancedFileTools
 import com.phoneuse.github.GitHubClient
@@ -10,6 +12,10 @@ import com.phoneuse.memory.ScopedMemoryStore
 import com.phoneuse.multiagent.MultiAgentCoordinator
 import com.phoneuse.projects.CodingSessionEngine
 import com.phoneuse.projects.ProjectWorkspaceStore
+import com.phoneuse.plugins.PluginStore
+import com.phoneuse.remote.RemoteServerStore
+import com.phoneuse.webhooks.OutboundWebhookStore
+import com.phoneuse.webhooks.OutboundWebhookDispatcher
 import com.phoneuse.security.AuditLogStore
 import com.phoneuse.termux.TermuxCommandBridge
 import java.io.File
@@ -44,6 +50,8 @@ import java.util.concurrent.TimeUnit
 
 /** Process-wide singletons, initialised once from PhoneUseApp.onCreate. */
 object AppGraph {
+    lateinit var appContext: Context
+        private set
     lateinit var settings: SettingsStore
         private set
     lateinit var http: OkHttpClient
@@ -95,6 +103,28 @@ object AppGraph {
     lateinit var scopedMemory: ScopedMemoryStore
         private set
 
+    /** SSH remote-computer profiles (metadata only; no passwords/private keys). */
+    lateinit var remoteServers: RemoteServerStore
+        private set
+
+    /** Installed declarative plugins and their dynamic tools. */
+    lateinit var pluginStore: PluginStore
+        private set
+
+    /** Signed outbound webhook subscriptions and best-effort dispatcher. */
+    lateinit var webhookStore: OutboundWebhookStore
+        private set
+    lateinit var webhookDispatcher: OutboundWebhookDispatcher
+        private set
+
+    /** Isolated off-screen WebView browser automation context. */
+    lateinit var browserAutomation: BrowserAutomation
+        private set
+
+    /** Persistent offline selective source-code index. */
+    lateinit var codeIndex: CodeIndexStore
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -117,11 +147,13 @@ object AppGraph {
 
     fun init(context: Context) {
         val app = context.applicationContext
+        appContext = app
         settings = SettingsStore(app)
         backgroundTasks = BackgroundTaskStore(java.io.File(app.filesDir, "advanced/background_tasks.json"))
         // Runs at every start and does nothing once they are gone; a failure just tries again next start.
         scope.launch { runCatching { settings.dropRetiredSecrets() } }
         scope.launch { runCatching { settings.dropRetiredPrefs() } }
+        scope.launch { settings.appLanguage.collectLatest { com.phoneuse.i18n.Lang.setPreference(it) } }
         // A failed read falls back to the system theme, and so does a read that takes too long: the activity holds
         // its first frame until this is known, so it must never stay null.
         val theme = MutableStateFlow<ThemeMode?>(null)
@@ -190,14 +222,21 @@ object AppGraph {
             tokenProvider = { settings.readSecret("termux_bridge_token") },
         )
         projects = ProjectWorkspaceStore(File(advDir, "projects.json"), advancedFiles)
-        codingEngine = CodingSessionEngine(projects, advancedFiles)
+        codingEngine = CodingSessionEngine(projects, advancedFiles, stateFile = File(advDir, "coding_sessions.json"))
         github = GitHubClient(
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },
         )
         multiAgent = MultiAgentCoordinator(File(advDir, "multi_agent.json"))
         scopedMemory = ScopedMemoryStore(File(advDir, "scoped_memory.json"))
+        remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
+        pluginStore = PluginStore(File(advDir, "plugins.json"))
+        scope.launch { runCatching { pluginStore.load() } }
+        webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
+        webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
+        browserAutomation = BrowserAutomation(app)
+        codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

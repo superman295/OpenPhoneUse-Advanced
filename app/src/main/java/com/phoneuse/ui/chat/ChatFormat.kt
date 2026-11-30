@@ -13,10 +13,13 @@ import java.util.Locale
 
 private val WEEKDAYS_KO = arrayOf("월", "화", "수", "목", "금", "토", "일")
 private val WEEKDAYS_EN = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-private val WEEKDAYS get() = if (Lang.korean) WEEKDAYS_KO else WEEKDAYS_EN
+private val WEEKDAYS_PT = arrayOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+private val WEEKDAYS get() = if (Lang.korean) WEEKDAYS_KO else if (Lang.portuguese) WEEKDAYS_PT else WEEKDAYS_EN
 
 private val HOME_DATE_EN = DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a", Locale.ENGLISH)
+private val HOME_DATE_PT = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", Locale("pt", "BR"))
 private val MONTH_DAY_EN = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+private val MONTH_DAY_PT = DateTimeFormatter.ofPattern("d MMM", Locale("pt", "BR"))
 
 /** "gpt-6.1-terra" → "GPT-6.1 Terra"; ids that are not `gpt-<version>-…` are shown as they are. */
 fun modelDisplayName(id: String): String {
@@ -49,7 +52,7 @@ private fun daysBetween(then: Long, now: Long, zone: ZoneId): Long =
 /** Home header line, e.g. "11.01 일 · 저녁 7:40". */
 fun homeDateLine(now: Long, zone: ZoneId): String {
     val t = zoned(now, zone)
-    if (!Lang.korean) return HOME_DATE_EN.format(t)
+    if (!Lang.korean) return (if (Lang.portuguese) HOME_DATE_PT else HOME_DATE_EN).format(t)
     val period = when (t.hour) {
         in 0..5 -> "새벽"
         in 6..11 -> "오전"
@@ -102,4 +105,4 @@ fun relativeDay(updatedAt: Long, now: Long, zone: ZoneId): String {
     }
 }
 
-private fun monthDay(d: LocalDate) = if (Lang.korean) "${d.monthValue}.${d.dayOfMonth}" else MONTH_DAY_EN.format(d)
+private fun monthDay(d: LocalDate) = if (Lang.korean) "${d.monthValue}.${d.dayOfMonth}" else if (Lang.portuguese) MONTH_DAY_PT.format(d) else MONTH_DAY_EN.format(d)

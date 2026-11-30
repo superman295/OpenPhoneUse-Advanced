@@ -1,6 +1,8 @@
 package com.phoneuse.projects
 
 import com.phoneuse.files.AdvancedFileTools
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
@@ -13,8 +15,30 @@ class CodingSessionEngine(
     private val store: ProjectWorkspaceStore,
     private val fileTools: AdvancedFileTools,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Optional durable state file; when present coding plans survive process death and can be resumed. */
+    private val stateFile: File? = null,
 ) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val sessions = mutableMapOf<String, CodingSessionState>()
+    private var loaded = false
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        stateFile?.takeIf { it.isFile }?.let { file ->
+            runCatching {
+                json.decodeFromString<List<CodingSessionState>>(file.readText()).forEach { sessions[it.projectId] = it }
+            }
+        }
+        loaded = true
+    }
+
+    private fun persist() {
+        val file = stateFile ?: return
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(sessions.values.toList()))
+        tmp.renameTo(file)
+    }
 
     fun startPlan(
         projectId: String,
@@ -22,6 +46,7 @@ class CodingSessionEngine(
         stepTitles: List<String>,
         buildVerificationRequired: Boolean = true,
     ): CodingSessionState {
+        ensureLoaded()
         val state = CodingSessionState(
             projectId = projectId,
             goal = goal,
@@ -32,18 +57,24 @@ class CodingSessionEngine(
             updatedAtMs = now(),
         )
         sessions[projectId] = state
+        persist()
         return state
     }
 
-    fun getState(projectId: String): CodingSessionState? = sessions[projectId]
+    fun getState(projectId: String): CodingSessionState? {
+        ensureLoaded()
+        return sessions[projectId]
+    }
 
     fun updateStep(projectId: String, stepId: String, status: String, verificationOutput: String = ""): CodingSessionState {
+        ensureLoaded()
         val cur = sessions[projectId] ?: error("No active coding plan for project $projectId")
         val nextSteps = cur.steps.map { s ->
             if (s.id == stepId) s.copy(status = status, verificationOutput = verificationOutput.take(2000)) else s
         }
         val next = cur.copy(steps = nextSteps, updatedAtMs = now())
         sessions[projectId] = next
+        persist()
         return next
     }
 
@@ -52,6 +83,7 @@ class CodingSessionEngine(
      * Returns an advisory string telling the agent whether to continue, pivot strategy, or stop.
      */
     fun recordVerification(projectId: String, kind: String, exitCode: Int, output: String): VerificationFeedback {
+        ensureLoaded()
         val cur = sessions[projectId] ?: CodingSessionState(projectId = projectId, goal = "")
         val passed = exitCode == 0
         if (passed) {
@@ -64,6 +96,7 @@ class CodingSessionEngine(
                 updatedAtMs = now(),
             )
             sessions[projectId] = next
+            persist()
             return VerificationFeedback(
                 passed = true,
                 shouldAbortLoop = false,
@@ -84,6 +117,7 @@ class CodingSessionEngine(
             updatedAtMs = now(),
         )
         sessions[projectId] = next
+        persist()
 
         val abort = consecutive >= MAX_CONSECUTIVE_FAILURES || repeated >= MAX_REPEATED_SAME_ERROR
         val msg = when {
@@ -101,6 +135,7 @@ class CodingSessionEngine(
      * Prevents false success declarations when build/test verification was required but not passed.
      */
     fun checkCompletionGate(projectId: String): Pair<Boolean, String> {
+        ensureLoaded()
         val state = sessions[projectId] ?: return true to "No active plan constraints."
         val unfinished = state.steps.filter { it.status != "completed" }
         if (unfinished.isNotEmpty()) {
@@ -110,6 +145,56 @@ class CodingSessionEngine(
             return false to "Cannot declare success: build/test verification has not passed yet. Run build or tests first."
         }
         return true to "All ${state.steps.size} step(s) completed and verification gate satisfied."
+    }
+
+    /** Scaffolds a real native C++ mod project. The ABI/API glue is explicit user responsibility because LeviLauncher/native-mod interfaces are not officially stable. */
+    fun scaffoldNativeMod(targetDir: String, modName: String, description: String): String {
+        val root = fileTools.resolve(targetDir)
+        val safe = modName.ifBlank { "NativeMod" }.replace(Regex("[^A-Za-z0-9_]"), "_")
+        val native = File(root, "native")
+        File(native, "src").mkdirs()
+        val escDesc = description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
+        File(native, "CMakeLists.txt").writeText(
+            "cmake_minimum_required(VERSION 3.22)\n" +
+                "project($safe LANGUAGES CXX)\n" +
+                "add_library($safe SHARED src/main.cpp)\n" +
+                "target_compile_features($safe PRIVATE cxx_std_17)\n" +
+                "set_target_properties($safe PROPERTIES OUTPUT_NAME \"$safe\")\n",
+        )
+        File(native, "src/main.cpp").writeText(
+            "#include <cstdint>\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "const char* opua_native_mod_name() { return \"$safe\"; }\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "const char* opua_native_mod_description() { return \"$escDesc\"; }\n\n" +
+                "extern \"C\" __attribute__((visibility(\"default\")))\n" +
+                "int32_t opua_native_mod_entry() { return 0; }\n",
+        )
+        File(root, "native_mod.json").writeText(
+            "{\n" +
+                "  \"format_version\": 1,\n" +
+                "  \"name\": \"$safe\",\n" +
+                "  \"description\": \"$escDesc\",\n" +
+                "  \"version\": [1, 0, 0],\n" +
+                "  \"native_library\": \"native/arm64-v8a/lib$safe.so\",\n" +
+                "  \"entry_symbol\": \"opua_native_mod_entry\",\n" +
+                "  \"warning\": \"Generic native scaffold. Compatibility is not falsely guaranteed; confirm the exact LeviLauncher/native loader ABI before relying on runtime injection.\"\n" +
+                "}\n",
+        )
+        File(root, "README_NATIVE.txt").writeText("Build with Termux: pkg install cmake clang ninja; cmake -S native -B build -G Ninja; cmake --build build. Copy the resulting .so into native/arm64-v8a before packaging.\n")
+        return "Native mod scaffold created at ${root.absolutePath}. Build with minecraft_native_build_command, copy .so to native/arm64-v8a, then package. LeviLauncher ABI is not falsely guaranteed."
+    }
+
+    fun nativeBuildCommand(projectDir: String): String {
+        val q = fileTools.resolve(projectDir).absolutePath.replace("'", "'\\''")
+        return "cd '$q' && cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && mkdir -p native/arm64-v8a && find build -name 'lib*.so' -type f -exec cp {} native/arm64-v8a/ \\; && ls -l native/arm64-v8a"
+    }
+
+    fun packageNativeMcaddon(projectDir: String, outputPath: String): String {
+        val root = fileTools.resolve(projectDir)
+        val soDir = File(root, "native/arm64-v8a")
+        require(soDir.listFiles()?.any { it.extension == "so" } == true) { "no compiled .so found in native/arm64-v8a; run the build first" }
+        return packageBedrockMcaddon(projectDir, outputPath)
     }
 
     /**

@@ -4,6 +4,7 @@ import com.phoneuse.model.ToolSpec
 import com.phoneuse.projects.CodingSessionEngine
 import com.phoneuse.projects.ProjectType
 import com.phoneuse.projects.ProjectWorkspaceStore
+import com.phoneuse.termux.TermuxCommandBridge
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 internal class CodingModule(
     private val store: ProjectWorkspaceStore,
     private val engine: CodingSessionEngine,
+    private val termux: TermuxCommandBridge? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -95,11 +97,27 @@ internal class CodingModule(
                     val out = args.requireStr("output_path")
                     ok(engine.packageBedrockMcaddon(dir, out))
                 }
+                "minecraft_native_scaffold" -> ok(engine.scaffoldNativeMod(args.requireStr("target_dir"), args.requireStr("mod_name"), args.str("description") ?: "Native mod created by OpenPhoneUse Advanced"))
+                "minecraft_native_build_command" -> ok(engine.nativeBuildCommand(args.requireStr("project_dir")) + "\nRun this exact command through termux_exec after reviewing it; compilation is not simulated.")
+                "minecraft_native_package" -> ok(engine.packageNativeMcaddon(args.requireStr("project_dir"), args.requireStr("output_path")))
+                "levilauncher_detect" -> execLevi()
                 else -> fail("unknown tool $name")
             }
         } catch (e: Exception) {
             fail(e.message ?: "coding tool failed")
         }
+    }
+
+    private suspend fun execLevi(): ToolResult {
+        val bridge = termux ?: return fail("levilauncher_detect requires Termux bridge in this run")
+        val probe = "pkgs=$(pm list packages 2>/dev/null | grep -i levi | sed 's/^package://' | head -5); " +
+            "echo \"levi_packages=${'$'}pkgs\"; " +
+            "for pkg in ${'$'}pkgs; do apk=$(pm path ${'$'}pkg 2>/dev/null | head -1 | sed 's/^package://'); " +
+            "echo \"package=${'$'}pkg apk=${'$'}apk\"; " +
+            "if [ -n \"${'$'}apk\" ]; then unzip -l \"${'$'}apk\" 2>/dev/null | grep -E 'lib/(arm64-v8a|armeabi-v7a|x86_64)/.*\\.so' | head -20 || echo no_native_libs_visible; fi; " +
+            "done"
+        val result = bridge.execute(com.phoneuse.termux.TermuxCommandRequest(probe, timeoutMs = 15_000))
+        return ok(result.formatForAgent() + "\nNote: visible package and APK native-library entries are evidence only. LeviLauncher's exact native mod ABI/loader contract still requires its official documentation or source; compatibility is not inferred from .so presence.")
     }
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
@@ -196,6 +214,10 @@ internal class CodingModule(
                     required = listOf("target_dir", "addon_name"),
                 ),
             ),
+            ToolSpec("minecraft_native_scaffold", "Create a real generic Minecraft native C++/CMake mod scaffold with exported entry symbols. Does not falsely claim undocumented LeviLauncher ABI compatibility.", obj("target_dir" to str("Target directory."), "mod_name" to str("Native mod name."), "description" to str("Description."), required = listOf("target_dir", "mod_name"))),
+            ToolSpec("minecraft_native_build_command", "Return the exact Termux CMake/Ninja command that builds the native mod and copies the resulting .so into native/arm64-v8a.", obj("project_dir" to str("Project directory."), required = listOf("project_dir"))),
+            ToolSpec("minecraft_native_package", "Package a native mod into .mcaddon only after a compiled .so exists in native/arm64-v8a.", obj("project_dir" to str("Project directory."), "output_path" to str("Output .mcaddon path."), required = listOf("project_dir", "output_path"))),
+            ToolSpec("levilauncher_detect", "Detect visible Levi packages and inspect native .so entries in their installed APKs when accessible; reports evidence honestly and never infers undocumented ABI compatibility.", obj()),
             ToolSpec(
                 name = "bedrock_package",
                 description = "Package a Minecraft Bedrock add-on project into an installable .mcaddon file.",

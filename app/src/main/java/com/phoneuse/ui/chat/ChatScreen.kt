@@ -294,8 +294,8 @@ fun ChatScreen(
                     progress && runningHere -> tr("Instruct differently", "다르게 지시")
                     runningHere -> tr("You can instruct while I work", "작업 중에도 지시할 수 있어요")
                     attachOpen || pending.isNotEmpty() -> tr("Ask with the photo", "사진과 함께 물어보기")
-                    home -> tr("Ask me anything", "무엇이든 말해 주세요")
-                    else -> tr("Message or task", "메시지 또는 할 일")
+                    home -> tr("Ask anything", "무엇이든 물어보세요", "Pergunte qualquer coisa")
+                    else -> tr("Message or task", "메시지 또는 할 일", "Mensagem ou tarefa")
                 },
                 // Stop and steering belong to the run shown here; another conversation's run has the banner.
                 running = runningHere,
@@ -322,7 +322,7 @@ private fun TopBar(
 ) {
     val c = pu
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(start = 6.dp, end = 6.dp, top = 8.dp),
+        Modifier.fillMaxWidth().height(58.dp).padding(start = 6.dp, end = 6.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMenuButton) IconBtn(PuIcons.Menu, tr("Conversations", "대화 목록"), onMenu) else Spacer(Modifier.width(44.dp))

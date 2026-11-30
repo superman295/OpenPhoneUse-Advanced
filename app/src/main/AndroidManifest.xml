@@ -189,6 +189,11 @@
             android:name=".background.AutonomousTaskService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- WorkManager foreground recovery uses the same dataSync type on Android 10+. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
         <!-- "알아서 챙기기": the 15-minute check and a nudge swiped away or put off. -->
         <receiver
             android:name=".proactive.ProactiveReceiver"

@@ -106,7 +106,7 @@ object Money {
 
     fun format(amountMinor: Long, currency: String): String {
         val digits = minorDigits(currency)
-        val f = NumberFormat.getCurrencyInstance(if (Lang.korean) Locale.KOREA else Locale.US)
+        val f = NumberFormat.getCurrencyInstance(if (Lang.korean) Locale.KOREA else if (Lang.portuguese) Locale("pt", "BR") else Locale.US)
         runCatching { f.currency = Currency.getInstance(currency) }
         f.minimumFractionDigits = digits
         f.maximumFractionDigits = digits

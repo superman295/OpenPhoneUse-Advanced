@@ -18,6 +18,8 @@ enum class MemoryScope {
     AGENT,
     DECISION,
     SOLVED_ISSUE,
+    EPISODIC,
+    PROCEDURAL,
 }
 
 @Serializable
@@ -28,6 +30,8 @@ data class ScopedMemoryEntry(
     val title: String,
     val content: String,
     val tags: List<String> = emptyList(),
+    /** Deterministic local hashing embedding; empty in legacy entries until computed on demand. */
+    val embedding: List<Float> = emptyList(),
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
 )
@@ -72,12 +76,32 @@ class ScopedMemoryStore(
             title = title.trim(),
             content = content.trim(),
             tags = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
+            embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + tags.joinToString(" ")).toList(),
             createdAtMs = ts,
             updatedAtMs = ts,
         )
         _entries.value = (listOf(entry) + _entries.value).take(500)
         persistLocked()
         entry
+    }
+
+    suspend fun update(entryId: String, title: String, content: String, tags: List<String>? = null): ScopedMemoryEntry? = mutex.withLock {
+        ensureLoadedLocked()
+        var updated: ScopedMemoryEntry? = null
+        _entries.value = _entries.value.map { entry ->
+            if (entry.id == entryId) {
+                val nextTags = tags ?: entry.tags
+                entry.copy(
+                    title = title.trim(),
+                    content = content.trim(),
+                    tags = nextTags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
+                    embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + nextTags.joinToString(" ")).toList(),
+                    updatedAtMs = now(),
+                ).also { updated = it }
+            } else entry
+        }
+        if (updated != null) persistLocked()
+        updated
     }
 
     suspend fun delete(entryId: String): Boolean = mutex.withLock {
@@ -117,13 +141,21 @@ class ScopedMemoryStore(
             (scope == null || e.scope == scope) &&
                 (scopeId.isNullOrBlank() || e.scopeId == scopeId || e.scope == MemoryScope.GLOBAL)
         }
+        val queryEmbedding = LocalSemanticEmbedder.embed(query)
         val scored = filtered.map { entry ->
-            val hay = tokenize("${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}")
+            val text = "${entry.title} ${entry.content} ${entry.tags.joinToString(" ")}"
+            val hay = tokenize(text)
             val overlap = if (terms.isEmpty()) 1 else terms.count { it in hay }
-            entry to overlap
+            val entryEmbedding = if (entry.embedding.size == LocalSemanticEmbedder.DIMENSIONS) {
+                entry.embedding.toFloatArray()
+            } else {
+                LocalSemanticEmbedder.embed(text)
+            }
+            val semantic = if (query.isBlank()) 0f else LocalSemanticEmbedder.cosine(queryEmbedding, entryEmbedding)
+            entry to (overlap.toFloat() + semantic.coerceAtLeast(0f) * 2f)
         }
-            .filter { (_, score) -> terms.isEmpty() || score > 0 }
-            .sortedWith(compareByDescending<Pair<ScopedMemoryEntry, Int>> { it.second }.thenByDescending { it.first.updatedAtMs })
+            .filter { (_, score) -> terms.isEmpty() || score > 0f }
+            .sortedWith(compareByDescending<Pair<ScopedMemoryEntry, Float>> { it.second }.thenByDescending { it.first.updatedAtMs })
 
         val out = mutableListOf<ScopedMemoryEntry>()
         var chars = 0
