@@ -51,7 +51,7 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 | Automações persistentes avançadas | **Parcial** pela base de rotinas/background; escopo avançado não implementado |
 | Controle de custo/performance por modelo | **Parcial**; limites de tokens, modo rápido/raciocínio e orçamento opcional por agente com taxas configuráveis existem, mas não há catálogo automático de preços nem painel consolidado |
 | Interface reorganizada PT-BR/EN | **Parcial**; infraestrutura de idioma ganhou português e o hub avançado principal foi traduzido, mas a interface original e todas as mensagens dinâmicas ainda não estão totalmente PT-BR/EN |
-| Assistente de setup guiado | **Não implementado** |
+| Assistente de setup guiado | **Parcial/funcional inicial**; verifica provedor IA, Termux/RUN_COMMAND, acessibilidade, GitHub, MCP e API local, executa correção automática segura da API e separa ações que exigem permissão manual. Ainda não instala Termux nem concede permissões automaticamente porque o Android exige ação do usuário |
 | Central de status/diagnóstico completa | **Funcional/parcial**; nova aba Status consolida IA, acessibilidade, Termux, GitHub, MCP, Google, background, agentes, memória e auditoria com recomendações acionáveis, mas ainda não executa autorreparo |
 
 ## Lacunas críticas corrigidas nesta branch de continuação

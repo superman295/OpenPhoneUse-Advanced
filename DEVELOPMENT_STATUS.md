@@ -72,3 +72,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - Aba API adicionada ao hub para iniciar/parar o servidor, visualizar URL/token e rotacionar o token; ferramentas do agente `api_status`, `api_start` e `api_stop` exigem confirmação.
 - Limitações reais: não há TLS nem exposição remota embutida (qualquer túnel/proxy é responsabilidade explícita do usuário), webhooks de saída não implementados, painel é simples e o servidor morre se o processo Android for encerrado.
 - Teste novo aprovado: `LocalApiServerTest`.
+
+## Continuação 2.0 — assistente de configuração inicial
+
+- Nova aba Configuração executa verificações reais de IA, Termux/RUN_COMMAND, acessibilidade, GitHub, MCP e API local.
+- Correção automática segura implementada para iniciar a API loopback; permissões Android/Termux continuam honestamente como ações manuais com botões para as telas corretas.
+- Teste novo aprovado: `SetupAssistantTest`.

@@ -61,6 +61,7 @@ import java.io.File
 
 private enum class HubTab(val en: String, val pt: String) {
     STATUS("Status", "Status"),
+    SETUP("Setup", "Configuração"),
     PROJECTS("Projects", "Projetos"),
     TERMUX("Termux", "Termux"),
     REMOTE("Remote SSH", "SSH remoto"),
@@ -129,6 +130,7 @@ fun AdvancedHubScreen(
             }
             when (tabs[selectedTab]) {
                 HubTab.STATUS -> StatusTab()
+                HubTab.SETUP -> SetupTab(onOpenConnectors)
                 HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
                 HubTab.TERMUX -> TermuxTab()
                 HubTab.REMOTE -> RemoteSshTab()
@@ -960,6 +962,92 @@ private fun LocalApiTab() {
                     Text(hubTr("Panel URL when running:", "URL do painel quando executando:"), style = MaterialTheme.typography.bodySmall)
                     Text("http://127.0.0.1:8765/?token=$token", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
                     Text(hubTr("Webhook example: curl -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{\"title\":\"test\",\"prompt\":\"Summarize project status\"}' http://127.0.0.1:8765/api/webhooks/agent", "Exemplo de webhook: curl -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{\"title\":\"teste\",\"prompt\":\"Resuma o status do projeto\"}' http://127.0.0.1:8765/api/webhooks/agent"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupTab(onOpenConnectors: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val accessibility by PhoneUseAccessibilityService.connected.collectAsState()
+    val apiRunning by com.phoneuse.webapi.LocalApiServerManager.running.collectAsState()
+    val servers by AppGraph.connectors.store.servers.collectAsState()
+    var steps by remember { mutableStateOf<List<com.phoneuse.setup.SetupAssistant.Step>>(emptyList()) }
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        AppGraph.connectors.store.load()
+        val termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
+        val ai = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
+        val github = runCatching { !AppGraph.settings.readSecret(com.phoneuse.github.GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+        steps = com.phoneuse.setup.SetupAssistant.evaluate(
+            com.phoneuse.setup.SetupAssistant.Input(
+                aiConfigured = ai,
+                termuxInstalled = termux?.termuxInstalled == true,
+                termuxPermission = termux?.runCommandPermissionGranted == true,
+                termuxBridge = termux?.httpBridgeReachable == true,
+                accessibilityConnected = accessibility,
+                githubConfigured = github,
+                mcpEnabled = servers.count { it.enabled },
+                apiRunning = apiRunning,
+            ),
+        )
+    }
+
+    LaunchedEffect(accessibility, apiRunning, servers.size) { refresh() }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Automatic setup assistant", "Assistente automático de configuração"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Runs real checks, applies safe automatic fixes, and clearly separates actions Android requires you to approve manually.", "Executa verificações reais, aplica correções automáticas seguras e separa claramente ações que o Android exige aprovação manual."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !running, onClick = {
+                            running = true
+                            scope.launch {
+                                val before = steps.count { it.status != com.phoneuse.setup.SetupAssistant.Status.OK }
+                                if (!apiRunning) runCatching { com.phoneuse.webapi.LocalApiServerManager.start() }
+                                refresh()
+                                val after = steps.count { it.status != com.phoneuse.setup.SetupAssistant.Status.OK }
+                                report = hubTr("Automatic pass finished: $before item(s) needed attention before, $after now. Manual permission items are listed below.", "Verificação automática concluída: $before item(ns) precisavam de atenção antes, $after agora. Itens de permissão manual estão listados abaixo.")
+                                running = false
+                            }
+                        }) { Text(hubTr(if (running) "Running..." else "Run automatic setup", if (running) "Executando..." else "Executar configuração automática")) }
+                        OutlinedButton(onClick = { scope.launch { refresh() } }) { Text(hubTr("Recheck", "Verificar novamente")) }
+                    }
+                    if (report.isNotBlank()) Text(report, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        items(steps, key = { it.id }) { step ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(hubTr(step.titleEn, step.titlePt), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(when (step.status) {
+                        com.phoneuse.setup.SetupAssistant.Status.OK -> hubTr("OK", "OK")
+                        com.phoneuse.setup.SetupAssistant.Status.ACTION_REQUIRED -> hubTr("Action required", "Ação necessária")
+                        com.phoneuse.setup.SetupAssistant.Status.MANUAL_REQUIRED -> hubTr("Manual setup required", "Configuração manual necessária")
+                        com.phoneuse.setup.SetupAssistant.Status.UNKNOWN -> "?"
+                    }, color = if (step.status == com.phoneuse.setup.SetupAssistant.Status.OK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                    Text(hubTr(step.detailEn, step.detailPt), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (step.id == "accessibility" && step.status != com.phoneuse.setup.SetupAssistant.Status.OK) {
+                            OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text(hubTr("Open accessibility", "Abrir acessibilidade")) }
+                        }
+                        if (step.id == "termux" && step.status != com.phoneuse.setup.SetupAssistant.Status.OK) {
+                            OutlinedButton(onClick = {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }) { Text(hubTr("Open app permissions", "Abrir permissões do app")) }
+                        }
+                        if (step.id == "mcp") OutlinedButton(onClick = onOpenConnectors) { Text("MCP") }
+                        if (step.id == "api" && !apiRunning) OutlinedButton(onClick = { scope.launch { com.phoneuse.webapi.LocalApiServerManager.start(); refresh() } }) { Text(hubTr("Start API", "Iniciar API")) }
+                    }
                 }
             }
         }
