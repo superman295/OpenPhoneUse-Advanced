@@ -65,7 +65,7 @@ object RemoteSshSupport {
         require(FINGERPRINT.matches(expectedFingerprint)) { "expected SHA256 host-key fingerprint is required" }
         val qhost = RemoteServerStore.shellQuote(host)
         val qfp = RemoteServerStore.shellQuote(expectedFingerprint)
-        return """mkdir -p ~/.ssh && chmod 700 ~/.ssh && scan=${'$'}(ssh-keyscan -T 8 -p $port $qhost 2>/dev/null) && fp=${'$'}(printf '%s\n' "${'$'}scan" | ssh-keygen -lf -) && printf '%s\n' "${'$'}fp" && printf '%s\n' "${'$'}fp" | grep -F -- $qfp >/dev/null && printf '%s\n' "${'$'}scan" >> ~/.ssh/known_hosts && echo trusted:$host:$port || { echo fingerprint_mismatch_or_scan_failed; exit 1; }"""
+        return """mkdir -p ~/.ssh && chmod 700 ~/.ssh && scan=${'$'}(ssh-keyscan -T 8 -p $port $qhost 2>/dev/null) && printf '%s\n' "${'$'}scan" | ssh-keygen -lf - && match=${'$'}(printf '%s\n' "${'$'}scan" | while IFS= read -r key; do fp=${'$'}(printf '%s\n' "${'$'}key" | ssh-keygen -lf - 2>/dev/null | awk '{print ${'$'}2}'); if [ "${'$'}fp" = $qfp ]; then printf '%s\n' "${'$'}key"; break; fi; done) && [ -n "${'$'}match" ] && printf '%s\n' "${'$'}match" >> ~/.ssh/known_hosts && echo trusted:$host:$port || { echo fingerprint_mismatch_or_scan_failed; exit 1; }"""
     }
 
     fun workerInstallCommand(): String {

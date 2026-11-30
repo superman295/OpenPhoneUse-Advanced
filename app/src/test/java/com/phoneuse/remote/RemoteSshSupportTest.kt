@@ -42,7 +42,8 @@ class RemoteSshSupportTest {
         val cmd = RemoteSshSupport.trustHostCommand("builder.example.com", 22, fp)
         assertTrue(cmd.contains("ssh-keyscan"))
         assertTrue(cmd.contains("ssh-keygen -lf"))
-        assertTrue(cmd.contains("grep -F -- '$fp'"))
+        assertTrue(cmd.contains("while IFS= read -r key"))
+        assertTrue(cmd.contains("${'$'}match"))
         assertTrue(cmd.contains("known_hosts"))
         assertTrue(cmd.contains("fingerprint_mismatch_or_scan_failed"))
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
