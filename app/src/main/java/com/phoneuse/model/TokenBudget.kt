@@ -13,6 +13,7 @@ import kotlin.math.max
 /** Conservative offline token estimator and request fitting helpers. Values are estimates, not provider tokenization. */
 object TokenEstimator {
     const val IMAGE_TOKENS = 1_000
+    private const val OMITTED_IMAGE_TEXT = "[image omitted: token budget]"
 
     fun textTokens(chars: Int): Int = if (chars <= 0) 0 else ceil(chars / 3.2).toInt() + 4
     fun textTokens(text: String): Int = textTokens(text.length)
@@ -64,6 +65,12 @@ object TokenEstimator {
         val after: Breakdown,
         val actions: List<String>,
     )
+
+    private fun isOmittedImagePlaceholder(item: InputItem): Boolean =
+        item is InputItem.UserText && item.text == OMITTED_IMAGE_TEXT
+
+    private fun userTurnIndices(input: List<InputItem>): List<Int> =
+        input.mapIndexedNotNull { i, item -> if (item is InputItem.UserText && !isOmittedImagePlaceholder(item)) i else null }
 
     /**
      * Reduces a request below [maxInputTokens], preserving the newest user turn and the most relevant tools.
@@ -124,11 +131,11 @@ object TokenEstimator {
                         when {
                             item is InputItem.UserText && item.images.isNotEmpty() -> {
                                 removedImages += item.images.size
-                                item.copy(images = emptyList(), text = (item.text + "\n[image omitted: token budget]").trim())
+                                item.copy(images = emptyList(), text = (item.text + "\n" + OMITTED_IMAGE_TEXT).trim())
                             }
                             item is InputItem.UserImage -> {
                                 removedImages++
-                                InputItem.UserText("[image omitted: token budget]")
+                                InputItem.UserText(OMITTED_IMAGE_TEXT)
                             }
                             else -> item
                         }
@@ -137,7 +144,7 @@ object TokenEstimator {
                 }
                 4 -> {
                     // Drop one complete oldest user turn, keeping call/output pairs together.
-                    val users = fittedInput.mapIndexedNotNull { i, item -> if (item is InputItem.UserText) i else null }
+                    val users = userTurnIndices(fittedInput)
                     if (users.size > 1) {
                         fittedInput = fittedInput.drop(users[1])
                         actions += "oldest_turn_dropped:1"
@@ -165,7 +172,7 @@ object TokenEstimator {
         }
         // Continue dropping oldest history until the minute-sized budget can actually be met.
         while (estimate(fittedInstructions, fittedInput, fittedTools).inputTotal > maxInputTokens) {
-            val users = fittedInput.mapIndexedNotNull { i, item -> if (item is InputItem.UserText) i else null }
+            val users = userTurnIndices(fittedInput)
             if (users.size <= 1) break
             fittedInput = fittedInput.drop(users[1])
             actions += "oldest_turn_dropped:extra"
@@ -174,7 +181,7 @@ object TokenEstimator {
         // because the actual instruction is usually there, while omitting repetitive middle content.
         run {
             val currentEstimate = estimate(fittedInstructions, fittedInput, fittedTools)
-            val lastUserIndex = fittedInput.indexOfLast { it is InputItem.UserText }
+            val lastUserIndex = fittedInput.indexOfLast { it is InputItem.UserText && !isOmittedImagePlaceholder(it) }
             val lastUser = fittedInput.getOrNull(lastUserIndex) as? InputItem.UserText
             if (lastUserIndex >= 0 && lastUser != null && currentEstimate.inputTotal > maxInputTokens && lastUser.text.length > 1_200) {
                 val userBudgetTokens = (maxInputTokens / 4).coerceAtLeast(240)

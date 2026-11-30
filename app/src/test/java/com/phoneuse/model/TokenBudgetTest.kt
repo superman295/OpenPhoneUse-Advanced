@@ -48,6 +48,16 @@ class TokenBudgetTest {
         assertTrue(fitted.instructions.length <= instructions.length)
     }
 
+    @Test fun imageOmissionDoesNotEraseCurrentUserRequest() {
+        val history = listOf(
+            InputItem.UserText("contexto antigo ".repeat(400)),
+            InputItem.UserText("pedido atual importante"),
+            InputItem.UserImage("x".repeat(2_000), "image/jpeg"),
+        )
+        val fitted = TokenEstimator.fit("instruções ".repeat(500), history, (1..20).map { spec("vision_tool_$it") }, maxInputTokens = 2_000)
+        assertTrue(fitted.input.filterIsInstance<InputItem.UserText>().any { it.text.contains("pedido atual importante") })
+    }
+
     @Test fun groqWrapperFitsLargeRequestBeforeSending() = runTest {
         TokenBudgetManager.reset()
         var sentInstructions = ""
