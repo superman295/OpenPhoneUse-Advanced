@@ -1,4 +1,10 @@
 
+## Atualização 3.1.1 — correções de revisão de segurança/bugs (2026-11-30)
+
+Corrigidos achados reais da revisão antes da entrega final: pinning exato de host key SSH, remoção de chave compatível ao migrar para IA local, pool limitado na API loopback, neutralização de fórmulas CSV, wake temporizado para tarefas autônomas atrasadas/recorrentes, preservação do pedido atual na compactação com imagens e erro imediato para TPM menor/igual à reserva de saída.
+
+Validação local 3.1.1: 1.676 testes, 0 falhas, 0 erros, 1 skipped; lintDebug/lintRelease e assembleRelease assinado aprovados. SHA-256 do APK: `77f9da8129b4b023f2f2bc244cf878ddd31cc6203eeef4cfde5f9b510941774e`.
+
 ## Atualização 3.1.0 — interface estilo ChatGPT, economia e segundo plano (2026-11-30)
 
 Implementado sem remover recursos da 3.0.1:

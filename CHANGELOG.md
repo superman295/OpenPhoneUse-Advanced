@@ -2,6 +2,17 @@
 
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
+## [3.1.1] - 2026-11-30
+
+### Correções de segurança e fila após revisão
+
+- Corrigida a confiança SSH para gravar somente a host key cuja impressão digital SHA256 foi aprovada.
+- Configuração de IA local passa a remover a chave do provedor compatível anterior para não enviá-la ao servidor local.
+- API local passa a usar pool limitado de conexões, evitando esgotamento de threads antes da autenticação.
+- Exportação CSV neutraliza células externas que comecem como fórmula de planilha.
+- Tarefas autônomas atrasadas/recorrentes passam a agendar despertar WorkManager mesmo sem nova ação do usuário.
+- Compactação de tokens preserva o pedido atual quando capturas de imagem são omitidas e rejeita TPM impossível em vez de esperar indefinidamente.
+
 ## [3.1.0] - 2026-11-30
 
 ### Interface inspirada no ChatGPT, economia adicional e segundo plano
