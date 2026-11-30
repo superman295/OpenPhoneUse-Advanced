@@ -116,6 +116,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.OVERVIEW, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
     HubFeature(HubSection.OVERVIEW, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
     HubFeature(HubSection.CREATE, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
+    HubFeature(HubSection.CREATE, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
     HubFeature(HubSection.CREATE, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
     HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project"),
     HubFeature(HubSection.CREATE, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),

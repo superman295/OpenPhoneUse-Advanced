@@ -626,6 +626,7 @@ class AgentRunner(
                             com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
                             com.phoneuse.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.phoneuse.background.AutonomousTaskService.start(context)
                             },
@@ -673,6 +674,7 @@ class AgentRunner(
                                             com.phoneuse.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.phoneuse.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.phoneuse.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
                                             com.phoneuse.agent.ConnectorModule(connectorTools, deps.confirming),
                                             com.phoneuse.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
                                         )

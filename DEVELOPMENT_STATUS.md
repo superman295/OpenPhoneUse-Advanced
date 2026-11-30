@@ -153,3 +153,9 @@ Consulte `docs/TEST_REPORT.md` e `docs/USER_MANUAL.md` para instalar `OpenPhoneU
 - SSH ganhou `ssh_batch_exec` para executar o mesmo comando em 2-4 servidores configurados, em paralelo ou sequencialmente.
 - Testes novos passaram para scripts do navegador, índice de código e fallback; compilação Kotlin passou.
 
+## Continuação 2.0 — auditoria estática de segurança
+
+- Nova ferramenta `security_scan` executa varredura determinística em projetos autorizados e reporta evidências com arquivo/linha para credenciais hardcoded, execução dinâmica, hashes fracos, HTTP claro, componentes Android exportados e permissões inseguras.
+- Integrada ao agente principal e especialistas com acesso a ferramentas avançadas; limitações de falsos positivos documentadas.
+- Teste unitário específico passou.
+
