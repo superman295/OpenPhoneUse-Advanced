@@ -38,6 +38,26 @@ internal class MultiAgentAndMemoryModule(
                             },
                     )
                 }
+                "agent_orchestrate" -> {
+                    val executor = delegateExecutor
+                        ?: return fail("agent_orchestrate is not available in this run (no configured model backend)")
+                    val result = CollectiveOrchestrator(coordinator, memory).orchestrate(
+                        objective = args.requireStr("objective"),
+                        executor = executor,
+                        maxAgents = args.int("max_agents") ?: 0,
+                        verify = args.bool("verify") ?: true,
+                        autoCorrect = args.bool("auto_correct") ?: true,
+                    )
+                    ok(result)
+                }
+                "agent_team_benchmark" -> {
+                    val executor = delegateExecutor
+                        ?: return fail("agent_team_benchmark is not available in this run (no configured model backend)")
+                    val task = args.requireStr("task")
+                    val keywords = args["required_keywords"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                    if (gate?.confirm(RiskCategory.CHANGE, "Run a paid benchmark executing the same task twice: once with one agent and once with a collective team? This may use substantial model tokens.") == false) return declined()
+                    ok(TeamBenchmarker(coordinator, memory).run(task, keywords, args.int("max_agents") ?: 3, executor))
+                }
                 "agent_delegate" -> {
                     val executor = delegateExecutor
                         ?: return fail("agent_delegate is not available in this run (no configured model backend)")
@@ -49,6 +69,9 @@ internal class MultiAgentAndMemoryModule(
                             title = o.str("title") ?: o.requireStr("prompt").take(60),
                             prompt = o.requireStr("prompt"),
                             targetFiles = o["target_files"]?.jsonArray?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }.orEmpty(),
+                            providerOverride = o.str("provider")?.trim()?.uppercase().orEmpty(),
+                            modelOverride = o.str("model")?.trim().orEmpty(),
+                            complexity = o.int("complexity") ?: 0,
                         )
                     }
                     if (requests.any { it.prompt.isBlank() }) fail("every delegated task requires a non-empty prompt")
@@ -125,8 +148,34 @@ internal class MultiAgentAndMemoryModule(
             put("description", JsonPrimitive(description))
         }
 
+        private fun boolProp(description: String) = buildJsonObject {
+            put("type", JsonPrimitive("boolean"))
+            put("description", JsonPrimitive(description))
+        }
+
         val SPECS: List<ToolSpec> = listOf(
             ToolSpec("agent_list", "List configured specialist agents, their active models, states, and concurrency settings.", obj()),
+            ToolSpec(
+                "agent_orchestrate",
+                "Automatically plan and execute a complex objective with the most suitable enabled specialist agents. Runs bounded parallel collaboration, retrieves collective memory, performs independent review, optionally autocorrects once, verifies evidence, and stores the successful or failed strategy persistently. Use for complex work instead of manually choosing agent_delegate tasks.",
+                obj(
+                    "objective" to str("Complete objective with project/task context and acceptance criteria."),
+                    "max_agents" to intProp("Maximum simultaneous specialists, 1-4; 0 chooses automatically from complexity and device settings."),
+                    "verify" to boolProp("Run an independent reviewer for non-trivial objectives (default true)."),
+                    "auto_correct" to boolProp("Run one bounded correction/verification round when review finds problems (default true)."),
+                    required = listOf("objective"),
+                ),
+            ),
+            ToolSpec(
+                "agent_team_benchmark",
+                "Compare one enabled agent versus the collective team on the same real user-supplied task. Measures deterministic required-keyword/evidence quality, latency, token deltas and output size. Requires confirmation because it runs the task twice and may use substantial API cost.",
+                obj(
+                    "task" to str("Real task to execute in both modes."),
+                    "required_keywords" to arr(str("Keyword or evidence expected in a correct answer."), "Deterministic quality checks; include test/build/evidence terms relevant to the task."),
+                    "max_agents" to intProp("Maximum team agents, 1-4 (default 3)."),
+                    required = listOf("task"),
+                ),
+            ),
             ToolSpec(
                 "agent_delegate",
                 "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor; android_specialist visual delegation uses the exclusive UI mutex when available.",
@@ -137,6 +186,9 @@ internal class MultiAgentAndMemoryModule(
                             "title" to str("Short task title."),
                             "prompt" to str("Complete delegated instruction with needed context and acceptance evidence."),
                             "target_files" to arr(str("Project-relative or absolute file path to lock during this task."), "Files this task may edit; used to prevent concurrent write conflicts."),
+                            "provider" to str("Optional provider override for this task when configured."),
+                            "model" to str("Optional model override for this task."),
+                            "complexity" to intProp("Optional 1-10 complexity used for automatic effort/latency routing; omit for inference."),
                             required = listOf("agent_id", "prompt"),
                         ),
                         "Delegated specialist tasks (1-4 recommended).",

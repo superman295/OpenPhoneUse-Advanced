@@ -111,7 +111,7 @@ data class MultiAgentSettings(
                 role = AgentRole.ANDROID_SPECIALIST,
                 name = "Especialista Android",
                 instructions = "Operate the Android UI via AccessibilityService only when visual control is genuinely required, holding the exclusive UI mutex.",
-                allowedTools = listOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps"),
+                allowedTools = listOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "vision_find", "vision_verify", "vision_digest"),
             ),
         )
     }

@@ -20,7 +20,7 @@ import kotlinx.serialization.json.JsonObject
  * control the screen, must use the tools allowed by their profile, and stop at token/step limits instead of looping.
  */
 class SpecialistAgentExecutor(
-    private val modelFactory: suspend (AgentProfile) -> ModelClient,
+    private val modelFactory: suspend (AgentProfile, Int) -> ModelClient,
     private val moduleFactory: () -> List<ToolModule>,
     private val coordinator: MultiAgentCoordinator,
     private val audit: AuditLogStore? = null,
@@ -32,6 +32,10 @@ class SpecialistAgentExecutor(
         val title: String,
         val prompt: String,
         val targetFiles: List<String> = emptyList(),
+        val providerOverride: String = "",
+        val modelOverride: String = "",
+        /** 1-10 task complexity for automatic effort/latency routing; 0 means infer conservatively. */
+        val complexity: Int = 0,
     )
 
     suspend fun run(requests: List<Request>): String {
@@ -43,6 +47,9 @@ class SpecialistAgentExecutor(
                 title = it.title.ifBlank { it.prompt.take(60) },
                 prompt = it.prompt,
                 targetFiles = it.targetFiles,
+                providerOverride = it.providerOverride,
+                modelOverride = it.modelOverride,
+                complexity = it.complexity,
             )
         }
         val results = coordinator.dispatchTasks(tasks) { profile, task ->
@@ -54,7 +61,13 @@ class SpecialistAgentExecutor(
     }
 
     private suspend fun executeOne(profile: AgentProfile, task: MultiAgentCoordinator.DelegatedTask): String {
-        val model = modelFactory(profile)
+        val effectiveProfile = profile.copy(
+            providerOverride = task.providerOverride.ifBlank { profile.providerOverride },
+            modelOverride = task.modelOverride.ifBlank { profile.modelOverride },
+        )
+        val complexity = task.complexity.coerceIn(0, 10).takeIf { it > 0 }
+            ?: (1 + (task.prompt.length / 1_200) + listOf("implement", "debug", "corrig", "test", "review", "architecture").count { it in task.prompt.lowercase() }).coerceIn(1, 10)
+        val model = modelFactory(effectiveProfile, complexity)
         val modules = moduleFactory()
         val allTools = (modules.flatMap { module ->
             module.specs.filter { it.name in module.offered }

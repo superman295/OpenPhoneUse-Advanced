@@ -209,7 +209,7 @@ class MultiAgentCoordinator(
                             if (migrated.id == "executor" && "termux_" in migrated.allowedTools && "ssh_" !in migrated.allowedTools) {
                                 migrated = migrated.copy(allowedTools = migrated.allowedTools + "ssh_")
                             }
-                            if (migrated.id == "android_specialist" && "get_screen" !in migrated.allowedTools) {
+                            if (migrated.id == "android_specialist") {
                                 val visual = MultiAgentSettings.defaultProfiles().first { it.id == "android_specialist" }.allowedTools
                                 migrated = migrated.copy(
                                     allowedTools = (migrated.allowedTools + visual).distinct(),
@@ -237,6 +237,9 @@ class MultiAgentCoordinator(
         val prompt: String,
         val fromAgentId: String = "supervisor",
         val targetFiles: List<String> = emptyList(),
+        val providerOverride: String = "",
+        val modelOverride: String = "",
+        val complexity: Int = 0,
     )
 
     data class DelegatedResult(

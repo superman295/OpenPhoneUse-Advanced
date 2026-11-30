@@ -58,7 +58,7 @@ class SpecialistAgentExecutorTest {
         val module = EchoModule()
         val model = ScriptedModel()
         val executor = SpecialistAgentExecutor(
-            modelFactory = { model },
+            modelFactory = { _, _ -> model },
             moduleFactory = { listOf(module) },
             coordinator = coordinator,
         )
@@ -80,7 +80,7 @@ class SpecialistAgentExecutorTest {
         val module = EchoModule()
         val model = ScriptedModel()
         val executor = SpecialistAgentExecutor(
-            modelFactory = { model },
+            modelFactory = { _, _ -> model },
             moduleFactory = { listOf(module) },
             coordinator = coordinator,
         )
